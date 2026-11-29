@@ -7,7 +7,11 @@ import type {
   BookFileUploadUrlResponse,
   Category,
   CreateBookDto,
+  DeleteBookRatingDto,
   Genre,
+  RatingResponse,
+  RatingSummary,
+  SetBookRatingDto,
   UpdateBookMetadataDto,
 } from "@library-flow/shared";
 import { authService } from "./auth-service";
@@ -33,6 +37,7 @@ const configuredBase = ((import.meta as ImportMeta & { env?: { VITE_API_BASE_URL
 
 export type Classifications = { categories: Category[]; genres: Genre[] };
 export type CatalogFilters = { search?: string; categoryId?: string; genreId?: string };
+export type BookRatingsApiResponse = { summary: RatingSummary; ratings: RatingResponse[] };
 
 /** HTTP client for the Sprint 2 book, comment and moderation routes. It never sends identity claims of its own. */
 export function createCloudContentApi(
@@ -54,7 +59,7 @@ export function createCloudContentApi(
 
   async function request<T>(
     path: string,
-    method: "GET" | "POST" | "PATCH" | "DELETE",
+    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
     mode: AuthMode,
     body?: unknown,
   ): Promise<T> {
@@ -153,6 +158,13 @@ export function createCloudContentApi(
     listModerationComments: () => request<BookComment[]>("/moderation/comments", "GET", "required"),
     removeComment: (commentId: string, reason: string) =>
       request<BookComment>(`/moderation/comments/${id(commentId)}`, "DELETE", "required", { reason }),
+
+    getBookRatings: (bookId: string) =>
+      request<BookRatingsApiResponse>(`/books/${id(bookId)}/ratings`, "GET", "optional"),
+    setBookRating: (bookId: string, dto: SetBookRatingDto) =>
+      request<RatingResponse>(`/books/${id(bookId)}/rating`, "PUT", "required", dto),
+    deleteBookRating: (bookId: string, dto: DeleteBookRatingDto) =>
+      request<{ deleted?: boolean; removed?: boolean }>(`/books/${id(bookId)}/rating`, "DELETE", "required", dto),
   };
 }
 
