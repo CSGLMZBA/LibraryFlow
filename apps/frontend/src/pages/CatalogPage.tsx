@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { COMMENT_MAX_LENGTH, type BookComment } from "@library-flow/shared";
 import BookCard from "../components/BookCard";
+import { BookRatingsSection } from "../components/BookRatingsSection";
 import BookReader from "../components/BookReader";
 import { useClassifications } from "../hooks/use-classifications";
 import { bookService } from "../services/book-service";
@@ -235,6 +236,11 @@ export default function CatalogPage() {
                   Save file to device
                 </button>
               </div>
+              <BookRatingsSection
+                bookId={selectedBook.id}
+                bookTitle={selectedBook.title}
+                user={user}
+              />
               {user?.role === "reader" && (
                 <div className="mt-5 border-t border-indigo-200 pt-5">
                   <h4 className="font-semibold text-slate-900">Reader comments</h4>
