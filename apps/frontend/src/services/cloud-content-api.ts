@@ -8,6 +8,7 @@ import type {
   Category,
   CreateBookDto,
   DeleteBookRatingDto,
+  Favorite,
   Genre,
   RatingResponse,
   RatingSummary,
@@ -158,6 +159,12 @@ export function createCloudContentApi(
     listModerationComments: () => request<BookComment[]>("/moderation/comments", "GET", "required"),
     removeComment: (commentId: string, reason: string) =>
       request<BookComment>(`/moderation/comments/${id(commentId)}`, "DELETE", "required", { reason }),
+
+    listFavorites: () => request<Favorite[]>("/favorites", "GET", "required"),
+    addFavorite: (bookId: string) =>
+      request<Favorite>(`/books/${id(bookId)}/favorite`, "PUT", "required"),
+    removeFavorite: (bookId: string) =>
+      request<{ removed: true }>(`/books/${id(bookId)}/favorite`, "DELETE", "required"),
 
     getBookRatings: (bookId: string) =>
       request<BookRatingsApiResponse>(`/books/${id(bookId)}/ratings`, "GET", "optional"),
