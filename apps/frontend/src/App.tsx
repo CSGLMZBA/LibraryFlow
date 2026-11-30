@@ -9,10 +9,18 @@ import { PublisherApplicationForm } from "./components/PublisherApplicationForm"
 import { ReaderApplicationStatus } from "./components/ReaderApplicationStatus";
 import { clearReaderApplicationCache } from "./services/reader-application-cache";
 import { NotificationInbox } from "./components/NotificationInbox";
+import MyFavoritesPage from "./pages/MyFavoritesPage";
+import { useFavorites } from "./hooks/useFavorites";
+
+type FavoritesNavigation = { readerUid: string; showList: boolean; bookId?: string };
 
 function WorkspaceShell() {
   // Get authentication state.
   const { user, isAuthenticated, logout, authNotice } = useAuth();
+  const readerUid = isAuthenticated && user?.role === "reader" ? user.id : null;
+  const favorites = useFavorites(readerUid);
+  const [favoritesNavigation, setFavoritesNavigation] = useState<FavoritesNavigation | null>(null);
+  const readerFavorites = favoritesNavigation?.readerUid === readerUid ? favoritesNavigation : null;
 
   // Allow visitors to browse the catalog.
   const [showGuestCatalog, setShowGuestCatalog] = useState(false);
@@ -34,7 +42,7 @@ function WorkspaceShell() {
 
       {/* Main header */}
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4">
 
           <div>
             <h1 className="text-xl font-bold tracking-tight text-indigo-600">
@@ -67,9 +75,11 @@ function WorkspaceShell() {
                   setShowPublisherDashboard(false);
                   setShowPublisherApplication(false);
                   setShowReaderApplicationStatus(false);
+                  setFavoritesNavigation(null);
+                  if (readerUid) void favorites.endSession(readerUid);
                   void logout().finally(() => {
-                  void clearReaderApplicationCache(user.id);
-                });
+                    void clearReaderApplicationCache(user.id);
+                  });
                 }}
                 className="rounded-lg border border-slate-300
                            bg-white px-3 py-1.5 text-sm
@@ -87,6 +97,7 @@ function WorkspaceShell() {
       {/* Main content */}
       <main className="mx-auto max-w-6xl px-4 py-8">
         {authNotice && <p role="status" className="mb-4 text-sm">{authNotice}</p>}
+        {favorites.cacheNotice && <p role="alert" className="mb-4 text-sm text-amber-800">{favorites.cacheNotice}</p>}
 
         {/* Case 1: unauthenticated user */}
         {!isAuthenticated || !user ? (
@@ -132,14 +143,29 @@ function WorkspaceShell() {
             {(import.meta as ImportMeta & {env?: {VITE_AUTH_MODE?: string}}).env?.VITE_AUTH_MODE === "cloud" && (
               <NotificationInbox key={user.id} userId={user.id} />
             )}
-            {/* Reader-only publisher application navigation */}
-            {user.role === "reader" && (
+            {/* Reader-only navigation */}
+            {readerUid && (
               <div className="mb-6 flex flex-wrap justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPublisherApplication(false);
+                    setShowReaderApplicationStatus(false);
+                    const showList = !readerFavorites?.showList;
+                    setFavoritesNavigation({ readerUid, showList });
+                    if (showList) void favorites.refresh();
+                  }}
+                  className="rounded-lg border border-indigo-600 bg-white px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                >
+                  {readerFavorites?.showList ? "Back to catalog" : "My Favorites"}
+                </button>
+
                 <button
                   type="button"
                   onClick={() => {
                     setShowPublisherApplication((previous) => !previous);
                     setShowReaderApplicationStatus(false);
+                    setFavoritesNavigation(null);
                   }}
                   className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                 >
@@ -153,6 +179,7 @@ function WorkspaceShell() {
                   onClick={() => {
                     setShowReaderApplicationStatus((previous) => !previous);
                     setShowPublisherApplication(false);
+                    setFavoritesNavigation(null);
                   }}
                   className="rounded-lg border border-indigo-600 bg-white px-4 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
                 >
@@ -190,6 +217,12 @@ function WorkspaceShell() {
             ) : user.role === "publisher" &&
             showPublisherDashboard ? (
               <PublisherDashboardPage publisher={user} />
+            ) : readerUid && readerFavorites?.showList ? (
+              <MyFavoritesPage
+                key={readerUid}
+                favorites={favorites}
+                onOpenBook={(bookId) => setFavoritesNavigation({ readerUid, showList: false, bookId })}
+              />
             ) : user.role === "reader" &&
             showReaderApplicationStatus ? (
               <ReaderApplicationStatus key={user.id} userId={user.id}/>
@@ -198,7 +231,11 @@ function WorkspaceShell() {
               <PublisherApplicationForm />
             ) : (
               // Main page after sign-in.
-              <CatalogPage />
+              <CatalogPage
+                key={user.id}
+                favorites={readerUid ? favorites : undefined}
+                initialBookId={readerFavorites?.bookId}
+              />
             )}
 
           </div>

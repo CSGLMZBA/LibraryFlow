@@ -26,9 +26,9 @@ export function createFavoriteService(api: FavoriteApi = cloudContentApi) {
   }
 
   return {
-    listFavorites: () => run(() => api.listFavorites()),
-    addFavorite: (bookId: string) => run(() => api.addFavorite(bookId)),
-    removeFavorite: (bookId: string) => run(() => api.removeFavorite(bookId)),
+    listFavorites: (readerUid?: string) => run(() => api.listFavorites(readerUid)),
+    addFavorite: (bookId: string, readerUid?: string) => run(() => api.addFavorite(bookId, readerUid)),
+    removeFavorite: (bookId: string, readerUid?: string) => run(() => api.removeFavorite(bookId, readerUid)),
   };
 }
 
