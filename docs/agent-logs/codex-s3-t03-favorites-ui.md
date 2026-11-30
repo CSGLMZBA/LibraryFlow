@@ -88,3 +88,43 @@ The Stage 1 checks ran in the local Windows checkout with PowerShell and Node.js
 - Reran `npm run typecheck`, `npm run build`, and `npm test`. All exited 0. The suite reported 255 passes, 0 failures, and 11 TODO. Vite reported the existing bundle-size warning.
 - The Chrome headless fixture verified native disabling during both add and remove, a single request despite repeated input, and normal actions after confirmation. The existing ratings interface created, updated, and deleted a rating with a simulated API. The complete Stage 2 browser flow also passed.
 - `git diff --check` and the standalone whitespace checks for the new files passed. The commit is limited to the eight Stage 2 frontend files and this log.
+
+## Stage 3 — Automated favorites checks
+
+- Date: 2026-11-30
+- Owner: Karlo Silvestre
+- Agent: Codex
+- Task: S3-T03, Sprint 3
+- Branch: `feature/S3-T03-favorites-ui`
+- Base: `49c7c94`
+- Status: In progress. The owner approved the Stage 3 tests.
+
+### Scope and results
+
+- Added 18 tests in `docs/testing/s3-favorites-ui.test.mjs` using `node:test`, `fake-indexeddb`, and React Test Renderer 18.3.1. The renderer is a development dependency pinned to the project's React version. It runs the actual React components and hook effects in the Node suite.
+- The tests simulate signed-in readers, HTTP responses, browser connectivity events, and delayed requests. They cover the authenticated list/add/remove contract, duplicate requests, HTTP 401/403/404, connection errors, retries, UID-scoped storage, malformed records, logout cleanup, stale list and mutation responses, read-only offline data, reconnect, and public book availability.
+- `package.json` registers the file in `test:sprint3`, which runs through `npm test`. The first focused run used the root TypeScript configuration and failed when rendering TSX (`React is not defined`). The Sprint 3 command now passes `apps/frontend/tsconfig.json` to tsx for the same automatic JSX transform used by the frontend. The application source is unchanged from `49c7c94`.
+
+### Verification
+
+| Check | Observed result |
+| --- | --- |
+| `npm exec -- tsx --tsconfig apps/frontend/tsconfig.json --test --test-reporter spec docs/testing/s3-favorites-ui.test.mjs` | 18 passed, 0 failed, 0 TODO. |
+| `npm run typecheck` | Passed, exit 0. |
+| `npm run build` | Passed, exit 0. Vite reported the existing bundle-size warning. |
+| `npm run test:sprint3` | 34 passed, 0 failed, 0 TODO, including the existing favorites and ratings suites. |
+| `npm test` | 273 passed, 0 failed, 11 existing TODO. |
+| `git diff --check` and `git diff --no-index --check` for the new test file | Passed. |
+
+### Pending verification
+
+- The automated evidence uses simulated sessions, transport, and IndexedDB. Cutberto and the assigned owners will coordinate verification with real Firebase sessions, restricted accounts, and the deployed environment for `S3-AC-002` and `S3-AC-013`.
+- Offline favorites remain read-only. The favorites replay and `mutationId` contract under SPEC-003-CONTRACTS section 9 remains pending agreement with Juan and Carlos.
+
+### Commit 3 review
+
+- Date: 2026-11-30
+- Commit subject: `test(favorites) [Karlo Silvestre]: add favorites UI and offline tests`
+- Karlo Silvestre reviewed and approved all 18 Stage 3 tests.
+- Pre-commit verification confirmed `feature/S3-T03-favorites-ui` at `49c7c94`, one `test:sprint3` entry using the frontend JSX configuration, and installed React 18.3.1 satisfying the renderer's `^18.3.1` peer requirement.
+- The semantic lockfile diff contains the root development declaration and three development packages: `react-test-renderer`, `react-is`, and `react-shallow-renderer`. The commit is limited to the approved test, manifest, lockfile, and session log.
