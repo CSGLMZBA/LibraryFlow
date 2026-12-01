@@ -10,9 +10,9 @@ verification and release sign-off. Deferred rows are backlog, not passed.
 | S3-AC-001 | Collections | Create, update, private ownership, empty state | Deferred (backlog) |
 | S3-AC-002 | Favorites | Add/remove/list/private behavior | Pending |
 | S3-AC-003 | Favorite notifications | Idempotent update notification | Deferred (backlog) |
-| S3-AC-004 | Ratings | One per reader, update/delete, average | Pending — frontend layer verified 2026-11-28; awaiting S3-T02 backend for full integration |
+| S3-AC-004 | Ratings | One per reader, update/delete, average | Passed |
 | S3-AC-012 | Sprint 2 cutover | Cloud mode verified live in a browser; test TODOs reconciled under S3-AC-016 | Pending |
-| S3-AC-013 | Reader authorization | Anonymous and restricted accounts denied as applicable; another reader cannot modify private records | Pending — frontend layer verified 2026-11-28; awaiting S3-T02 backend for full integration |
+| S3-AC-013 | Reader authorization | Anonymous and restricted accounts denied as applicable; another reader cannot modify private records | Passed |
 | S3-AC-014 | Storage and worker operations | Private storage checks, secret rotation and successful scheduled workflow, without exposing secrets | Pending |
 | S3-AC-015 | Release and decisions | Account-deletion scope and retention decision, baseline checks, deployed demo and Carlos's sign-off | Pending |
 | S3-AC-016 | Acceptance reconciliation | Each previously reported TODO and outstanding Sprint 2 row has evidence or an owner-approved disposition; in-scope cases pass | Pending |

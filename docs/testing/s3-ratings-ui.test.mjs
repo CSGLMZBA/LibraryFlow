@@ -675,3 +675,224 @@ describe("S3-T06 BookRatingsSection UI Contract & CatalogPage Integration", () =
     assert.match(catalogSource, /<BookRatingsSection[\s\S]*bookId=\{selectedBook\.id\}/);
   });
 });
+
+// ===========================================================================
+// 5. End-to-End Integration with S3-T02 Backend Router (Real HTTP + Express)
+// ===========================================================================
+
+describe("S3-T06 End-to-End Integration with S3-T02 Ratings Backend", () => {
+  test("integrates createCloudRatingService against real S3-T02 createRatingRouter end-to-end", async () => {
+    const previousCloudContent = process.env.ENABLE_CLOUD_CONTENT;
+    process.env.ENABLE_CLOUD_CONTENT = "false";
+    const [
+      { request: httpRequest },
+      { default: express },
+      { bookRepository },
+      { ratingRepository: backendRatingRepository },
+      { createRatingRouter },
+    ] = await Promise.all([
+      import("node:http"),
+      import("express"),
+      import("../../apps/backend/src/repositories/book-repository.ts"),
+      import("../../apps/backend/src/repositories/rating-repository.ts"),
+      import("../../apps/backend/src/routes/rating-routes.ts"),
+    ]);
+    if (previousCloudContent === undefined) {
+      delete process.env.ENABLE_CLOUD_CONTENT;
+    } else {
+      process.env.ENABLE_CLOUD_CONTENT = previousCloudContent;
+    }
+
+    backendRatingRepository.clear();
+    const bookId = `e2e-rating-book-${Date.now()}`;
+    await bookRepository.save({
+      id: bookId,
+      title: "Integration Book",
+      author: "Author Name",
+      ownerId: "publisher-1",
+      description: "Approved book for end-to-end rating integration.",
+      status: "approved",
+      accessKey: `key-${bookId}`,
+      shareableUrl: `/books/${bookId}`,
+      fileUrl: "",
+      fileType: "pdf",
+      fileSizeBytes: 1024,
+      categoryIds: [],
+      genreIds: [],
+      createdAt: "2026-12-01T00:00:00.000Z",
+      updatedAt: "2026-12-01T00:00:00.000Z",
+      revision: 1,
+    });
+
+    const guard = (request, response, next) => {
+      const authHeader = request.header("authorization");
+      if (!authHeader) {
+        response.status(401).json({
+          success: false,
+          error: { code: "AUTH_REQUIRED", message: "Authentication required." },
+        });
+        return;
+      }
+      if (authHeader === "Bearer restricted-token") {
+        response.status(403).json({
+          success: false,
+          error: { code: "ACCOUNT_RESTRICTED", message: "Account is restricted." },
+        });
+        return;
+      }
+      const uid = authHeader === "Bearer token-reader-2" ? "reader-e2e-2" : "reader-e2e-1";
+      const displayName = uid === "reader-e2e-2" ? "Reader Two" : "Dante E2E";
+      response.locals.auth = { uid, role: "reader", displayName };
+      next();
+    };
+
+    const app = express();
+    app.use(express.json());
+    app.use("/api/v1", createRatingRouter(guard));
+
+    const server = await new Promise((resolvePromise) => {
+      const instance = app.listen(0, "127.0.0.1", () => resolvePromise(instance));
+    });
+
+    const address = server.address();
+    const port = typeof address === "object" && address ? address.port : 0;
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    const nodeHttpTransport = (url, init = {}) =>
+      new Promise((resolvePromise, rejectPromise) => {
+        const parsed = new URL(String(url));
+        const bodyText = init.body ? String(init.body) : undefined;
+        const req = httpRequest(
+          {
+            hostname: parsed.hostname,
+            port: parsed.port,
+            path: parsed.pathname + parsed.search,
+            method: init.method ?? "GET",
+            headers: {
+              ...(init.headers ?? {}),
+              ...(bodyText ? { "Content-Length": Buffer.byteLength(bodyText) } : {}),
+            },
+          },
+          (res) => {
+            const chunks = [];
+            res.on("data", (chunk) => chunks.push(chunk));
+            res.on("end", () => {
+              const raw = Buffer.concat(chunks).toString("utf8");
+              resolvePromise(
+                new Response(raw, {
+                  status: res.statusCode ?? 500,
+                  headers: { "Content-Type": "application/json" },
+                }),
+              );
+            });
+          },
+        );
+        req.on("error", rejectPromise);
+        if (bodyText) req.write(bodyText);
+        req.end();
+      });
+
+    try {
+      const reader1Service = createCloudRatingService(
+        createCloudContentApi(createMockAuth("token-reader-1"), baseUrl, nodeHttpTransport),
+        ratingRepository,
+      );
+      const reader2Service = createCloudRatingService(
+        createCloudContentApi(createMockAuth("token-reader-2"), baseUrl, nodeHttpTransport),
+        ratingRepository,
+      );
+      const restrictedService = createCloudRatingService(
+        createCloudContentApi(createMockAuth("restricted-token"), baseUrl, nodeHttpTransport),
+        ratingRepository,
+      );
+
+      // 1. Create rating by reader 1 through real backend HTTP server
+      const created1 = await reader1Service.submitRating(
+        bookId,
+        { id: "reader-e2e-1", displayName: "Dante E2E" },
+        { stars: 5 },
+      );
+      assert.equal(created1.success, true, JSON.stringify(created1));
+      if (created1.success) {
+        assert.equal(created1.data.revision, 1);
+        assert.equal(created1.data.stars, 5);
+      }
+
+      // 2. Duplicate create blocked with DUPLICATE_RESOURCE from backend
+      const dup = await reader1Service.submitRating(
+        bookId,
+        { id: "reader-e2e-1", displayName: "Dante E2E" },
+        { stars: 3 },
+      );
+      assert.equal(dup.success, false);
+      if (!dup.success) {
+        assert.equal(dup.error.code, "DUPLICATE_RESOURCE");
+      }
+
+      // 3. Create rating by reader 2 and read live summary + list
+      const created2 = await reader2Service.submitRating(
+        bookId,
+        { id: "reader-e2e-2", displayName: "Reader Two" },
+        { stars: 4 },
+      );
+      assert.equal(created2.success, true);
+
+      const listResult = await reader1Service.getBookRatings(bookId, "reader-e2e-1");
+      assert.equal(listResult.success, true);
+      if (listResult.success) {
+        assert.equal(listResult.data.summary.count, 2);
+        assert.equal(listResult.data.summary.average, 4.5);
+        assert.equal(listResult.data.ratings.length, 2);
+       const ownRating = listResult.data.ratings.find((r) => r.readerUid === "reader-e2e-1");
+        assert.equal(ownRating?.stars, 5);
+      }
+
+      // 4. Stale revision update rejected by real backend with REVISION_CONFLICT
+      const stale = await reader1Service.submitRating(
+        bookId,
+        { id: "reader-e2e-1", displayName: "Dante E2E" },
+        { stars: 2, revision: 99 },
+      );
+      assert.equal(stale.success, false);
+      if (!stale.success) {
+        assert.equal(stale.error.code, "REVISION_CONFLICT");
+        assert.equal(stale.error.serverRevision, 1);
+      }
+
+      // 5. Valid revision update + delete against real backend
+      const updated = await reader1Service.submitRating(
+        bookId,
+        { id: "reader-e2e-1", displayName: "Dante E2E" },
+        { stars: 4, revision: 1 },
+      );
+      assert.equal(updated.success, true);
+      if (updated.success) {
+        assert.equal(updated.data.revision, 2);
+      }
+
+      const removed = await reader1Service.deleteRating(bookId, "reader-e2e-1", { revision: 2 });
+      assert.equal(removed.success, true);
+
+      const afterDelete = await reader2Service.getBookRatings(bookId, "reader-e2e-2");
+      assert.equal(afterDelete.success, true);
+      if (afterDelete.success) {
+        assert.equal(afterDelete.data.summary.count, 1);
+        assert.equal(afterDelete.data.summary.average, 4);
+      }
+
+      // 6. Restricted account denied with ACCOUNT_RESTRICTED
+      const restrictedAttempt = await restrictedService.submitRating(
+        bookId,
+        { id: "restricted-uid" },
+        { stars: 5 },
+      );
+      assert.equal(restrictedAttempt.success, false);
+      if (!restrictedAttempt.success) {
+        assert.equal(restrictedAttempt.error.code, "ACCOUNT_RESTRICTED");
+      }
+    } finally {
+      await new Promise((resolvePromise) => server.close(() => resolvePromise()));
+      backendRatingRepository.clear();
+    }
+  });
+});
