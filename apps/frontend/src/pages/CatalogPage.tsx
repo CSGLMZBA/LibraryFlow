@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { COMMENT_MAX_LENGTH, type BookComment } from "@library-flow/shared";
 import BookCard from "../components/BookCard";
 import { BookRatingsSection } from "../components/BookRatingsSection";
 import BookReader from "../components/BookReader";
+import { FavoriteButton, FavoritesFeedback } from "../components/FavoriteButton";
 import { useClassifications } from "../hooks/use-classifications";
+import { listApprovedBooksForFavorites, type Favorites } from "../hooks/useFavorites";
 import { bookService } from "../services/book-service";
 import {
   downloadBookForOffline,
@@ -18,8 +20,17 @@ import type { BookRecord } from "../types/book";
 import { useAuth } from "../contexts/AuthContext";
 import { commentService } from "../services/comment-service";
 
-export default function CatalogPage() {
+interface CatalogPageProps {
+  favorites?: Favorites;
+  initialBookId?: string;
+}
+
+export default function CatalogPage({ favorites, initialBookId }: CatalogPageProps) {
   const { user } = useAuth();
+  const loadApprovedBooks = favorites ? listApprovedBooksForFavorites : bookService.listApprovedBooks;
+  const bookToOpen = useRef(initialBookId);
+  const detailsHeading = useRef<HTMLHeadingElement>(null);
+  const [requestedBookUnavailable, setRequestedBookUnavailable] = useState(false);
   const [books, setBooks] = useState<BookRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -45,10 +56,16 @@ export default function CatalogPage() {
     setError(null);
     try {
       const [approved, offlineIds] = await Promise.all([
-        bookService.listApprovedBooks(),
+        loadApprovedBooks(),
         listOfflineBookIds(),
       ]);
       setBooks(approved);
+      if (bookToOpen.current) {
+        const requested = approved.find((book) => book.id === bookToOpen.current && book.status === "approved");
+        setSelectedBook(requested ?? null);
+        setRequestedBookUnavailable(!requested);
+        bookToOpen.current = undefined;
+      }
       const saved: Record<string, DownloadState> = {};
       offlineIds.forEach((id) => { saved[id] = "Completed"; });
       setDownloadStates(saved);
@@ -57,9 +74,13 @@ export default function CatalogPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [loadApprovedBooks]);
 
   useEffect(() => { void loadCatalog(); }, [loadCatalog]);
+
+  useEffect(() => {
+    if (selectedBook && selectedBook.id === initialBookId) detailsHeading.current?.focus();
+  }, [initialBookId, selectedBook]);
 
   useEffect(() => {
     if (!selectedBook) {
@@ -171,10 +192,14 @@ export default function CatalogPage() {
           <h2 id="catalog-title" className="text-2xl font-bold text-slate-900">Book catalog</h2>
           <p className="mt-1 text-slate-600">Search approved books, view details, and save them for offline reading.</p>
         </div>
-        <button type="button" onClick={() => void loadCatalog()} className="rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">
+        <button type="button" onClick={() => { void loadCatalog(); void favorites?.refresh(); }} className="rounded-lg border border-slate-300 px-3 py-2 text-sm hover:bg-slate-50">
           Refresh catalog
         </button>
       </div>
+
+      {favorites && <FavoritesFeedback favorites={favorites} />}
+      {!user && <p className="text-sm text-slate-600">Sign in as a reader to save favorites.</p>}
+      {requestedBookUnavailable && <p role="status" className="text-sm text-slate-600">This favorite book is no longer publicly available.</p>}
 
       <div className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-3">
         <div className="sm:col-span-2 lg:col-span-1">
@@ -212,7 +237,7 @@ export default function CatalogPage() {
             <section aria-labelledby="book-details-title" className="rounded-xl border border-indigo-200 bg-indigo-50 p-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h3 id="book-details-title" className="text-xl font-bold text-slate-900">{selectedBook.title}</h3>
+                  <h3 ref={detailsHeading} id="book-details-title" tabIndex={-1} className="text-xl font-bold text-slate-900">{selectedBook.title}</h3>
                   <p className="text-slate-600">Author: {selectedBook.author}</p>
                   <p className="text-sm text-slate-600">Publisher: {selectedBook.ownerDisplayName}</p>
                 </div>
@@ -288,11 +313,12 @@ export default function CatalogPage() {
           ) : (
             <ul className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {filteredBooks.map((book) => (
-                <li key={book.id}>
-                  <button type="button" onClick={() => { setSelectedBook(book); setDownloadErrors((previous) => ({ ...previous, [book.id]: "" })); }}
+                <li key={book.id} className="min-w-0 space-y-2 break-words">
+                  <button type="button" onClick={() => { setRequestedBookUnavailable(false); setSelectedBook(book); setDownloadErrors((previous) => ({ ...previous, [book.id]: "" })); }}
                     aria-label={`View details for ${book.title}`} className="block w-full rounded-xl text-left focus:outline-none focus:ring-2 focus:ring-indigo-500">
                     <BookCard title={book.title} author={book.author} />
                   </button>
+                  {favorites && book.status === "approved" && <FavoriteButton book={book} favorites={favorites} />}
                 </li>
               ))}
             </ul>
