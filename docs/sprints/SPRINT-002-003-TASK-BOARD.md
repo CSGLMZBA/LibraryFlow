@@ -91,9 +91,14 @@ live credentials may require Carlos's help.
   [manual verification run](https://github.com/CSGLMZBA/LibraryFlow/actions/runs/45736168783)
   succeeded. It claimed no deletion jobs; application expiry reported
   `enabled: false`. No secret value is recorded.
-- **Still pending:** verify a scheduled run, the live browser upload/download
-  path and the remaining deployment and storage evidence. S3-T07 and
-  S3-AC-014 are not yet done.
+- **Done: scheduled workflow, deployment and storage checks** (Harbor,
+  2026-11-28 to 2026-12-01): scheduled
+  [Deletion worker #11](https://github.com/CSGLMZBA/LibraryFlow/actions/runs/46204424118)
+  succeeded; `npm run deploy:check` passed 7/7; `npm run storage:verify`
+  passed 7/7. Evidence is in S3-ACCEPTANCE-REGISTER.md (S3-AC-014).
+- **Still pending:** the live browser upload/download path with cloud mode
+  enabled (S3-AC-012), which needs Carlos to confirm cloud mode and a test
+  publisher account. S3-T07 stays `In progress` until then.
 
 Deferred to the backlog: collections, follows, pricing and purchases, favorite
 update notifications, permanent account deletion, browser-only book migration,
