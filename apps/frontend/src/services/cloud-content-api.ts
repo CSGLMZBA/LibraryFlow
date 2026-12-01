@@ -8,6 +8,7 @@ import type {
   Category,
   CreateBookDto,
   DeleteBookRatingDto,
+  Favorite,
   Genre,
   RatingResponse,
   RatingSummary,
@@ -47,12 +48,20 @@ export function createCloudContentApi(
 ) {
   const base = apiBase.replace(/\/$/, "");
 
-  async function bearer(mode: AuthMode): Promise<string | null> {
+  async function bearer(mode: AuthMode, expectedReaderUid?: string): Promise<string | null> {
     // Revalidates the session so a revoked or expired login is noticed before a write.
-    await auth.getCurrentSession();
+    const session = await auth.getCurrentSession();
     const token = auth.getAccessToken();
     if (!token && mode === "required") {
       throw new ContentApiError("AUTH_REQUIRED", "Sign in to use this feature.", 401);
+    }
+    if (expectedReaderUid !== undefined) {
+      if (!session || session.user.id !== expectedReaderUid) {
+        throw new ContentApiError("AUTH_REQUIRED", "The account session changed. Sign in again to continue.", 401);
+      }
+      if (session.user.role !== "reader") {
+        throw new ContentApiError("FORBIDDEN", "Only readers can manage favorites.", 403);
+      }
     }
     return token;
   }
@@ -62,8 +71,9 @@ export function createCloudContentApi(
     method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
     mode: AuthMode,
     body?: unknown,
+    expectedReaderUid?: string,
   ): Promise<T> {
-    const token = await bearer(mode);
+    const token = await bearer(mode, expectedReaderUid);
     let response: Response;
     try {
       response = await transport(`${base}/api/v1${path}`, {
@@ -158,6 +168,13 @@ export function createCloudContentApi(
     listModerationComments: () => request<BookComment[]>("/moderation/comments", "GET", "required"),
     removeComment: (commentId: string, reason: string) =>
       request<BookComment>(`/moderation/comments/${id(commentId)}`, "DELETE", "required", { reason }),
+
+    listFavorites: (readerUid?: string) =>
+      request<Favorite[]>("/favorites", "GET", "required", undefined, readerUid),
+    addFavorite: (bookId: string, readerUid?: string) =>
+      request<Favorite>(`/books/${id(bookId)}/favorite`, "PUT", "required", undefined, readerUid),
+    removeFavorite: (bookId: string, readerUid?: string) =>
+      request<{ removed: true }>(`/books/${id(bookId)}/favorite`, "DELETE", "required", undefined, readerUid),
 
     getBookRatings: (bookId: string) =>
       request<BookRatingsApiResponse>(`/books/${id(bookId)}/ratings`, "GET", "optional"),
