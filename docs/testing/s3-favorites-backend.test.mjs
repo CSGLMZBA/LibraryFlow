@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { accountFixture } from "./helpers/s3-auth-fixture.mjs";
 
 const previousCloudContent = process.env.ENABLE_CLOUD_CONTENT;
 process.env.ENABLE_CLOUD_CONTENT = "false";
@@ -96,7 +97,7 @@ test("in-memory favorites use deterministic IDs, isolate readers, and return cop
 test("favorite service validates requests, adds idempotently, and omits unavailable books", async () => {
   const repository = new InMemoryFavoriteRepository();
   const books = new BookRepository();
-  const service = new FavoriteService(repository, books);
+  const service = new FavoriteService(repository, books, async () => true);
   await books.save(book("available"));
   await books.save(book("hidden", "rejected"));
 
@@ -122,7 +123,8 @@ test("favorite service validates requests, adds idempotently, and omits unavaila
   assert.equal(await service.removeFavorite("reader", "available"), false);
 });
 
-test("favorites routes return direct resource data and remain reader-private", async () => {
+test("favorites routes return direct resource data and remain reader-private", async (t) => {
+  await accountFixture(t);
   favoriteRepository.clear();
   const bookId = `favorite-route-${Date.now()}`;
   const readerUid = `reader-${bookId}`;

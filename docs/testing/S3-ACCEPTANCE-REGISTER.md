@@ -12,7 +12,7 @@ verification and release sign-off. Deferred rows are backlog, not passed.
 | S3-AC-003 | Favorite notifications | Idempotent update notification | Deferred (backlog) |
 | S3-AC-004 | Ratings | One per reader, update/delete, average | Pending — local end-to-end integration verified 2026-12-01 |
 | S3-AC-012 | Sprint 2 cutover | Cloud mode verified live in a browser; test TODOs reconciled under S3-AC-016 | Pending |
-| S3-AC-013 | Reader authorization | Anonymous and restricted accounts denied as applicable; another reader cannot modify private records | Pending — local end-to-end integration verified 2026-12-01 |
+| S3-AC-013 | Reader authorization | Anonymous and restricted accounts denied as applicable; another reader cannot modify private records | Pending — frontend evidence 2026-11-28; local backend guards verified 2026-11-30; local ratings end-to-end integration verified 2026-12-01; live integration and human review outstanding |
 | S3-AC-014 | Storage and worker operations | Private storage checks, secret rotation and successful scheduled workflow, without exposing secrets | Pending |
 | S3-AC-015 | Release and decisions | Account-deletion scope and retention decision, baseline checks, deployed demo and Carlos's sign-off | Pending |
 | S3-AC-016 | Acceptance reconciliation | Each previously reported TODO and outstanding Sprint 2 row has evidence or an owner-approved disposition; in-scope cases pass | Pending |
@@ -139,10 +139,52 @@ must include the failure, owner, issue reference, and retest date.
 - **Reviewer:** Dante Uriel Juárez Tolentino
 - **Disposition:** Frontend layer complete. Row remains `Pending` until live backend guards (`requireAuth`, `readerGuard`) are integration-tested end-to-end with the cloud adapter and real Firebase tokens.
 
+### S3-AC-013 partial backend evidence (2026-11-30)
+
+- **Status:** Pending overall; local backend implementation Ready for review.
+- **Owner:** Bryan Alessandro Peralta Gutierrez; **agent:** Codex.
+- **Stories/contracts:** US-REA-008 CA-001–004; US-REA-016 RN-001–004;
+  SPEC-003-CONTRACTS §§1, 3, 4, 7, 8, 10 and existing Sprint 2 account/session rules.
+- **Environment:** Linux, Node v24.22.3, npm 11.19.1; branch
+  `feature/S3-T05-bryan-auth-enforcement`, base `fdf2b4e`.
+- **Actors:** Anonymous; readers Alice/Bob; publisher; moderator; restricted,
+  disabled, revoked and expired test identities. Firebase Admin and account
+  persistence I/O are mocked; production routers, guards, token error mapping
+  and AccountSessionPolicy execute normally. No real Firebase token is used.
+- **Routes under /api/v1:** GET /favorites; PUT/DELETE /books/:bookId/favorite;
+  PUT/DELETE /books/:bookId/rating; GET /books/:bookId/ratings;
+  POST /publisher-applications; GET /publisher-applications/me;
+  POST /publisher-applications/:id/withdraw; POST /books/:bookId/comments;
+  GET /books/:bookId/file/download-url.
+- **Exact focused command:**
+  `node --import tsx --test docs/testing/s3-reader-authorization.test.mjs docs/testing/s3-favorites-backend.test.mjs docs/testing/s3-ratings-backend.test.mjs`.
+- **Expected/actual:** 27 passed, 0 failed, including 20 new authorization tests.
+  Missing/invalid credentials return 401 AUTH_REQUIRED/AUTH_INVALID; reader-only
+  actions reject publisher/moderator with 403 FORBIDDEN; banned and
+  deletion-pending callers receive 403 ACCOUNT_RESTRICTED. Spoofed identity
+  fields never change the verified owner. Other readers cannot alter private
+  records. Rejected requests leave domain state unchanged. Restricted publisher
+  content is unavailable; restricted reader names are omitted from public
+  ratings while summary values remain consistent. Storage/visibility failures
+  return explicit 503 responses.
+- **Regression checks:** npm run typecheck and npm run build exit 0;
+  npm run test:sprint3 36 passed, 0 failed; npm test 275 passed, 0 failed,
+  11 pre-existing TODOs. Existing frontend chunk-size warning remains.
+- **Artifacts:** [authorization suite](s3-reader-authorization.test.mjs),
+  [session and changed-file record](../agent-logs/codex-s3-t05-authorization.md).
+- **Implementation commit:** 5c2d08a.
+- **Reviewer:** Codex technical verification; Bryan human review pending.
+- **Disposition:** Local route authorization verified. No live provider,
+  deployed browser, JWT signature verification or durable favorite/rating
+  acceptance is claimed. Real-token deployed integration and human review are
+  required before marking S3-AC-013 Passed. In-memory favorites/ratings and
+  existing TODO reconciliation remain explicitly outstanding.
+
+### S3-AC-013 local ratings end-to-end integration evidence (2026-12-01)
+
 - **2026-12-01 — Local end-to-end integration (`S3-T06` + `S3-T02`):**
   - **Environment:** Local Node.js + Express (`ENABLE_CLOUD_CONTENT=false`, in-memory `BookRepository` / `RatingRepository`, stub reader auth guard, `fake-indexeddb`).
-  - **Command:** `npm run test:sprint3` (`tsx --tsconfig apps/frontend/tsconfig.json --test docs/testing/s3-favorites-backend.test.mjs docs/testing/s3-favorites-ui.test.mjs docs/testing/s3-ratings-backend.test.mjs docs/testing/s3-ratings-ui.test.mjs`)
+  - **Command:** `npm run test:sprint3` (`tsx --tsconfig apps/frontend/tsconfig.json --test docs/testing/s3-reader-authorization.test.mjs docs/testing/s3-favorites-backend.test.mjs docs/testing/s3-favorites-ui.test.mjs docs/testing/s3-ratings-backend.test.mjs docs/testing/s3-ratings-ui.test.mjs`)
   - **Expected:** `createCloudRatingService` and `createCloudContentApi` complete create (`200`), duplicate rejection (`409 DUPLICATE_RESOURCE`), live summary/list retrieval (`200`), stale revision conflict (`409 REVISION_CONFLICT`), revision update (`200`), deletion (`200`), and restricted write denial (`403 ACCOUNT_RESTRICTED`) against `createRatingRouter` over local HTTP with 0 failures.
-  - **Actual:** Passed (`35 pass, 0 fail` across Sprint 3 suites; `S3-T06 End-to-End Integration with S3-T02 Ratings Backend` passed). Remains `Pending` final `Passed` sign-off pending live Firestore/Firebase verification, merge of `S3-T05` (PR #45) for real reader authorization enforcement, and Carlos/César review.
+  - **Actual:** Passed (`55 pass, 0 fail` across Sprint 3 suites; `S3-T06 End-to-End Integration with S3-T02 Ratings Backend` passed). Remains `Pending` final `Passed` sign-off pending live Firestore/Firebase verification and Carlos/César human review.
   - **Reviewer:** Dante Uriel Juárez Tolentino (locally verified by Jorge Enriquez Rico / Harbor on PR #46).
-  
