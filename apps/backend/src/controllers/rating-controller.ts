@@ -1,5 +1,7 @@
 import type { Request, Response } from "express";
 import { ratingService } from "../services/rating-service.js";
+import { sendStoreUnavailable } from "./store-errors.js";
+import { PublicVisibilityUnavailableError } from "../services/public-content-visibility.js";
 
 type RatingError = {
   code?: string;
@@ -10,6 +12,14 @@ type RatingError = {
 };
 
 function sendError(response: Response, error: unknown): void {
+  if (sendStoreUnavailable(response, error)) return;
+  if (error instanceof PublicVisibilityUnavailableError) {
+    response.status(503).json({
+      success: false,
+      error: { code: "VISIBILITY_UNAVAILABLE", message: error.message },
+    });
+    return;
+  }
   const ratingError = error as RatingError;
   const message =
     typeof ratingError?.message === "string"
