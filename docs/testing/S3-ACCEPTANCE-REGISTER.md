@@ -13,7 +13,7 @@ verification and release sign-off. Deferred rows are backlog, not passed.
 | S3-AC-004 | Ratings | One per reader, update/delete, average | Pending — frontend layer verified 2026-11-28; awaiting S3-T02 backend for full integration |
 | S3-AC-012 | Sprint 2 cutover | Cloud mode verified live in a browser; test TODOs reconciled under S3-AC-016 | Pending |
 | S3-AC-013 | Reader authorization | Anonymous and restricted accounts denied as applicable; another reader cannot modify private records | Pending — frontend layer verified 2026-11-28; awaiting S3-T02 backend for full integration |
-| S3-AC-014 | Storage and worker operations | Private storage checks, secret rotation and successful scheduled workflow, without exposing secrets | Pending |
+| S3-AC-014 | Storage and worker operations | Private storage checks, secret rotation and successful scheduled workflow, without exposing secrets | Pending — all operations checks passed 2026-12-01; awaiting Carlos's review |
 | S3-AC-015 | Release and decisions | Account-deletion scope and retention decision, baseline checks, deployed demo and Carlos's sign-off | Pending |
 | S3-AC-016 | Acceptance reconciliation | Each previously reported TODO and outstanding Sprint 2 row has evidence or an owner-approved disposition; in-scope cases pass | Pending |
 | S3-AC-005 | Publisher follows | Follow/unfollow/list/update notification | Deferred (backlog) |
@@ -138,3 +138,66 @@ must include the failure, owner, issue reference, and retest date.
 - **Artifact path:** `docs/testing/s3-ratings-ui.test.mjs`; `apps/frontend/src/services/cloud-rating-service.ts`; `apps/frontend/src/components/BookRatingsSection.tsx`
 - **Reviewer:** Dante Uriel Juárez Tolentino
 - **Disposition:** Frontend layer complete. Row remains `Pending` until live backend guards (`requireAuth`, `readerGuard`) are integration-tested end-to-end with the cloud adapter and real Firebase tokens.
+
+---
+
+### S3-AC-014 operations evidence (2026-12-01)
+
+> **State: `Pending`** — every operations check below passed. Carlos's review
+> is required before this row is marked `Passed`.
+
+- **Acceptance ID:** S3-AC-014 (task S3-T07)
+- **Owner / agent:** Jorge Enriquez Rico / Harbor
+- **Contract:** SPEC-002 §4.1 (private storage), §5.1 (deletion worker), §8
+  (deployment)
+- **Environment:** Windows PowerShell, local checkout of `develop`; deployed
+  backend `https://libraryflow-oh1x.onrender.com`, deployed frontend
+  `https://library-flow-cgmb.netlify.app`, Supabase bucket `books`
+- **Actor role:** Platform operator; anonymous visitor for deployment checks
+- **Secrets:** no secret value, signed URL, or key was printed or recorded
+
+**1. Secret rotation** — done by Carlos on 2026-11-25 (see the partial
+evidence above). Not repeated.
+
+**2. Scheduled deletion workflow**
+
+- **Date:** 2026-11-29 ~00:05 UTC (2026-11-28 ~18:05 America/Mexico_City)
+- **Run:** [Deletion worker #11](https://github.com/CSGLMZBA/LibraryFlow/actions/runs/46204424118),
+  triggered via `schedule` on `main` (`608c200`), 31 s
+- **Expected:** the scheduled run authenticates with the rotated secret and
+  reports no failures
+- **Actual:** Success. `Run due deletion jobs` returned
+  `{"success":true,"data":{"claimed":0,"completed":0,"failed":0}}`;
+  `Expire overdue publisher applications` returned
+  `{"success":true,"data":{"enabled":false,"expired":0,"failed":0}}`
+- **Limitation:** no job was due, so this run proves scheduling and
+  authentication, not a live file deletion. Deletion behavior is covered by
+  the S2-AC-007 automated tests. Application expiry is disabled on the server
+  and was not verified.
+
+**3. Deployment check**
+
+- **Command:** `npm run deploy:check -- https://libraryflow-oh1x.onrender.com https://library-flow-cgmb.netlify.app`
+- **Date:** 2026-11-29T00:27:46Z
+- **Expected:** all checks pass
+- **Actual:** 7 of 7 passed — health 200 without authentication; CORS allows
+  only the Netlify origin; preflight 204; untrusted origin receives no allow
+  header; protected route returns 401 `AUTH_REQUIRED`; frontend serves the
+  app; 4 published scripts scanned with no server secrets
+- **Note:** a first attempt at 2026-11-29T00:23:18Z stopped with
+  `fetch failed` (network interruption) after 3 passing checks; the immediate
+  re-run passed completely.
+
+**4. Live storage verification**
+
+- **Command:** `npm run storage:verify`
+- **Date:** 2026-12-01T15:23:24Z
+- **Expected:** all checks pass and test objects are removed
+- **Actual:** 7 of 7 passed — bucket is private with 20 MB and PDF/EPUB
+  limits; signed upload of a small PDF succeeded (HTTP 200); anonymous public
+  URL denied (HTTP 400); read without a key denied (HTTP 400); signed download
+  returned the object (HTTP 200); upload over 20 MB rejected (HTTP 400, not
+  stored); non-PDF/EPUB upload rejected (HTTP 400, not stored)
+
+- **Reviewer:** Carlos Gabriel Martinez Bazaldua (pending)
+- **Disposition:** operations evidence complete; awaiting owner review
