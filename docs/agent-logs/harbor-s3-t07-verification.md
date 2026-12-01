@@ -10,7 +10,7 @@ Dates: 2026-11-28 to 2026-12-01
   storage; coordinate worker-secret rotation and scheduled workflow
   verification
 - Acceptance: S3-AC-012, S3-AC-014
-- Status: `In progress`
+- Status: `Ready for review`
 
 ## Work performed
 
@@ -20,10 +20,11 @@ Dates: 2026-11-28 to 2026-12-01
 | Scheduled deletion workflow | Run #11 via `schedule`, Success, 2026-11-29 ~00:05 UTC |
 | `npm run deploy:check` | 7/7 passed at 2026-11-29T00:27:46Z (first attempt interrupted by a network error) |
 | `npm run storage:verify` | 7/7 passed at 2026-12-01T15:23:24Z; test objects removed by the script |
-| Browser upload/download with cloud mode | Not run; pending Carlos |
+| Browser upload/download with cloud mode | Passed on 2026-12-01 (18:16 to 20:51 UTC); approval first failed until `ENABLE_CLOUD_PUBLISHER_APPLICATIONS` was enabled |
 
-Full evidence: `docs/testing/S3-ACCEPTANCE-REGISTER.md`, section
-"S3-AC-014 operations evidence (2026-12-01)".
+Full evidence: `docs/testing/S3-ACCEPTANCE-REGISTER.md`, sections
+"S3-AC-014 operations evidence (2026-12-01)" and "S3-AC-012 live browser
+cloud-mode evidence (2026-12-01)".
 
 ## Changed files
 
@@ -46,6 +47,10 @@ No implementation files were changed.
   authentication, not a live file deletion.
 - Application expiry is disabled on the server (`enabled: false`) and was
   not verified.
-- S3-AC-012 needs a live browser upload/download with
+- The live round trip left a test publisher account and the book
+  "Guia de SCRUM" in production; removal is pending Carlos's decision.
+- The merge of `develop` into this branch on 2026-12-01 truncated
+  S3-ACCEPTANCE-REGISTER.md; the file was restored from `develop` and this
+  evidence was re-applied, so no teammate evidence is removed.
   `ENABLE_CLOUD_CONTENT=true` and `VITE_CONTENT_MODE=cloud`, using a test
   publisher account. Waiting for Carlos.
