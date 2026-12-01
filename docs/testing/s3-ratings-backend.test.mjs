@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { accountFixture } from "./helpers/s3-auth-fixture.mjs";
 
 const previousCloudContent = process.env.ENABLE_CLOUD_CONTENT;
 process.env.ENABLE_CLOUD_CONTENT = "false";
@@ -107,7 +108,7 @@ test("in-memory rating repository stores deterministic IDs and returns defensive
 test("rating service validates, creates once, updates revisions, and maintains summaries", async () => {
   const repository = new InMemoryRatingRepository();
   const books = new BookRepository();
-  const service = new RatingService(repository, books);
+  const service = new RatingService(repository, books, async () => true);
   await books.save(book("rated"));
   await books.save(book("rejected", "rejected"));
 
@@ -188,7 +189,7 @@ test("rating service validates, creates once, updates revisions, and maintains s
 test("concurrent rating mutations serialize summary recalculation", async () => {
   const repository = new InMemoryRatingRepository();
   const books = new BookRepository();
-  const service = new RatingService(repository, books);
+  const service = new RatingService(repository, books, async () => true);
   await books.save(book("concurrent"));
 
   await Promise.all(
@@ -202,7 +203,8 @@ test("concurrent rating mutations serialize summary recalculation", async () => 
   assert.equal(result.ratings.length, 3);
 });
 
-test("rating routes use direct ApiResponse data and leave book ratings readable", async () => {
+test("rating routes use direct ApiResponse data and leave book ratings readable", async (t) => {
+  await accountFixture(t);
   ratingRepository.clear();
   const bookId = `rating-route-${Date.now()}`;
   await bookRepository.save(book(bookId));

@@ -17,6 +17,7 @@ import {
 } from "../controllers/comment-controller.js";
 import {
   optionalAuth,
+  readerGuard,
   publisherGuard,
   requireAuth,
 } from "../middleware/identity.js";
@@ -32,4 +33,4 @@ bookRouter.post("/:bookId/file/upload-url", publisherGuard, createBookFileUpload
 bookRouter.post("/:bookId/file/complete", publisherGuard, completeBookFileUpload);
 bookRouter.get("/:bookId/file/download-url", requireAuth, createBookFileDownloadUrl);
 bookRouter.get("/:bookId/comments", listComments);
-bookRouter.post("/:bookId/comments", requireAuth, addComment);
+bookRouter.post("/:bookId/comments", readerGuard, addComment);

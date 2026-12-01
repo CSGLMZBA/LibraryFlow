@@ -4,10 +4,10 @@ import {
   listFavorites,
   removeFavorite,
 } from "../controllers/favorite-controller.js";
-import { requireAuth } from "../middleware/identity.js";
+import { readerGuard } from "../middleware/identity.js";
 
 export function createFavoriteRouter(
-  guard: RequestHandler = requireAuth,
+  guard: RequestHandler = readerGuard,
 ): Router {
   const router = Router();
   router.get("/favorites", guard, listFavorites);
