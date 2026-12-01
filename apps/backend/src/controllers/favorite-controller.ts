@@ -1,7 +1,17 @@
 import type { Request, Response } from "express";
 import { favoriteService } from "../services/favorite-service.js";
+import { sendStoreUnavailable } from "./store-errors.js";
+import { PublicVisibilityUnavailableError } from "../services/public-content-visibility.js";
 
 function sendError(response: Response, error: unknown): void {
+  if (sendStoreUnavailable(response, error)) return;
+  if (error instanceof PublicVisibilityUnavailableError) {
+    response.status(503).json({
+      success: false,
+      error: { code: "VISIBILITY_UNAVAILABLE", message: error.message },
+    });
+    return;
+  }
   const message = error instanceof Error ? error.message : "Invalid request.";
   const notFound = /not found|not available/i.test(message);
   response.status(notFound ? 404 : 400).json({

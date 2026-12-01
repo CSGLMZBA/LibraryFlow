@@ -7,11 +7,16 @@ import {
   bookRepository,
   type BookRepository,
 } from "../repositories/book-repository.js";
+import {
+  publicContentVisibility,
+  type PublicContentVisibility,
+} from "./public-content-visibility.js";
 
 export class FavoriteService {
   constructor(
     private readonly repository: FavoriteRepository = favoriteRepository,
     private readonly bookRepo: BookRepository = bookRepository,
+    private readonly visible: PublicContentVisibility = publicContentVisibility,
   ) {}
 
   async addFavorite(readerUid: string, bookId: string): Promise<Favorite> {
@@ -20,7 +25,7 @@ export class FavoriteService {
     }
 
     const book = await this.bookRepo.findById(bookId);
-    if (!book || book.status !== "approved") {
+    if (!book || book.status !== "approved" || !await this.visible(book.ownerId)) {
       throw new Error("Book not found or not available.");
     }
 
@@ -57,7 +62,9 @@ export class FavoriteService {
     const availableFavorites = await Promise.all(
       favorites.map(async (favorite) => {
         const book = await this.bookRepo.findById(favorite.bookId);
-        return book?.status === "approved" ? favorite : null;
+        return book?.status === "approved" && await this.visible(book.ownerId)
+          ? favorite
+          : null;
       }),
     );
     return availableFavorites.filter(

@@ -14,6 +14,10 @@ import {
   bookRepository,
   type BookRepository,
 } from "../repositories/book-repository.js";
+import {
+  publicContentVisibility,
+  type PublicContentVisibility,
+} from "./public-content-visibility.js";
 
 type RatingErrorCode =
   | "VALIDATION_ERROR"
@@ -114,6 +118,7 @@ export class RatingService {
   constructor(
     private readonly repository: RatingRepository = ratingRepository,
     private readonly bookRepo: BookRepository = bookRepository,
+    private readonly visible: PublicContentVisibility = publicContentVisibility,
   ) {}
 
   async setRating(
@@ -137,7 +142,7 @@ export class RatingService {
     }
 
     const book = await this.bookRepo.findById(bookId);
-    if (!book || book.status !== "approved") {
+    if (!book || book.status !== "approved" || !await this.visible(book.ownerId)) {
       throw new NotFoundError("Book not found or not available.");
     }
 
@@ -233,7 +238,7 @@ export class RatingService {
     bookId: string,
   ): Promise<{ summary: RatingSummary; ratings: RatingResponse[] }> {
     const book = await this.bookRepo.findById(bookId);
-    if (!book || book.status !== "approved") {
+    if (!book || book.status !== "approved" || !await this.visible(book.ownerId)) {
       throw new NotFoundError("Book not found or not available.");
     }
 
@@ -249,12 +254,12 @@ export class RatingService {
       const ratings = await this.repository.findByBookId(bookId);
       return {
         summary,
-        ratings: ratings.map((rating) => {
+        ratings: await Promise.all(ratings.map(async (rating) => {
           const readerDisplayName = this.readerDisplayNames.get(rating.id);
-          return readerDisplayName
+          return readerDisplayName && await this.visible(rating.readerUid)
             ? { ...rating, readerDisplayName }
             : { ...rating };
-        }),
+        })),
       };
     });
   }

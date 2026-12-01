@@ -4,10 +4,10 @@ import {
   getBookRatings,
   setRating,
 } from "../controllers/rating-controller.js";
-import { requireAuth } from "../middleware/identity.js";
+import { readerGuard } from "../middleware/identity.js";
 
 export function createRatingRouter(
-  guard: RequestHandler = requireAuth,
+  guard: RequestHandler = readerGuard,
 ): Router {
   const router = Router();
   router.put("/books/:bookId/rating", guard, setRating);
