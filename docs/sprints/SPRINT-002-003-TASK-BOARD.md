@@ -96,9 +96,13 @@ live credentials may require Carlos's help.
   [Deletion worker #11](https://github.com/CSGLMZBA/LibraryFlow/actions/runs/46204424118)
   succeeded; `npm run deploy:check` passed 7/7; `npm run storage:verify`
   passed 7/7. Evidence is in S3-ACCEPTANCE-REGISTER.md (S3-AC-014).
-- **Still pending:** the live browser upload/download path with cloud mode
-  enabled (S3-AC-012), which needs Carlos to confirm cloud mode and a test
-  publisher account. S3-T07 stays `In progress` until then.
+- - **Done: live browser cloud-mode round trip** (Harbor, 2026-12-01):
+  registration, publisher approval, signed upload, book moderation and signed
+  download passed on the deployed site. Publisher approval first failed
+  until Carlos enabled `ENABLE_CLOUD_PUBLISHER_APPLICATIONS` on Render.
+  Evidence is in S3-ACCEPTANCE-REGISTER.md (S3-AC-012).
+- **Status:** S3-T07 is `Ready for review`. S3-AC-012 and S3-AC-014 await
+  Carlos's review; S3-AC-016 TODO reconciliation belongs to S3-T04.
 
 Deferred to the backlog: collections, follows, pricing and purchases, favorite
 update notifications, permanent account deletion, browser-only book migration,
