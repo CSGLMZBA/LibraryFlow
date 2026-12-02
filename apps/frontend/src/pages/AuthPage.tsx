@@ -3,7 +3,7 @@ import { useAuth } from "../contexts/AuthContext";
 import { validateLoginInput, validateRegisterInput } from "../schemas/auth-schema";
 import { accountLifecycleService } from "../services/account-lifecycle-service";
 import { seedLocalModeratorForTests } from "../services/auth-service";
-import type { AuthValidationErrors, RegisterRole } from "../types/auth";
+import type { AuthValidationErrors } from "../types/auth";
 
 type AuthMode = "login" | "register";
 
@@ -13,8 +13,6 @@ export function AuthPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<RegisterRole>("reader");
-
   const [errors, setErrors] = useState<AuthValidationErrors>({});
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [recoveryAvailable, setRecoveryAvailable] = useState(false);
@@ -61,7 +59,7 @@ export function AuthPage() {
     const clientErrors =
       mode === "login"
         ? validateLoginInput(email, password)
-        : validateRegisterInput(email, password, role);
+        : validateRegisterInput(email, password, "reader");
 
     if (Object.keys(clientErrors).length > 0) {
       setErrors(clientErrors);
@@ -72,7 +70,7 @@ export function AuthPage() {
     setIsSubmitting(true);
     try {
       if (mode === "register") {
-        const result = await register(email, password, role);
+        const result = await register(email, password, "reader");
         if (!result.success) {
           const field = result.error.field ?? "general";
           setErrors({ [field]: result.error.message });
@@ -153,7 +151,7 @@ export function AuthPage() {
       <p className="mt-1 text-sm text-slate-600">
         {mode === "login"
           ? "Enter your credentials to access your authorized workspace."
-          : "Register as a reader or publisher to get started."}
+          : "Create a reader account. You can apply to become a publisher after signing in."}
       </p>
 
       {statusMessage && (
@@ -235,31 +233,6 @@ export function AuthPage() {
             </p>
           )}
         </div>
-
-        {mode === "register" && (
-          <div>
-            <label htmlFor="auth-role" className="block text-sm font-medium text-slate-700">
-              Account role
-            </label>
-            <select
-              id="auth-role"
-              name="role"
-              value={role}
-              onChange={(e) => setRole(e.target.value as RegisterRole)}
-              aria-invalid={Boolean(errors.role)}
-              aria-describedby={errors.role ? "auth-role-error" : undefined}
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            >
-              <option value="reader">Reader (Browse, comment, download offline)</option>
-              <option value="publisher">Publisher (Publish and manage books)</option>
-            </select>
-            {errors.role && (
-              <p id="auth-role-error" role="alert" className="mt-1 text-xs text-red-600">
-                {errors.role}
-              </p>
-            )}
-          </div>
-        )}
 
         <button
           type="submit"
