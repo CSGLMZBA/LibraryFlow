@@ -2,6 +2,11 @@
 
 This register is the QA verification source of truth for Sprint 2 (`S2-T10`). Each acceptance item maps to detailed test cases (`TC-S2-*`) derived from the Sprint 2 user stories (`US-REA-013`, `US-REA-017`, `US-REA-019`, `US-REA-020`, `US-MOD-004`, `US-MOD-005`, `US-MOD-007`, `US-MOD-008`, `US-MOD-011`), `SPEC-002-CONTRACTS.md`, and `docs/user_stories/FIELD_RULES.md`. No item may be marked `Passed` until implementation exists and actual verification evidence is recorded below.
 
+On 2026-12-02, Carlos Gabriel Martinez Bazaldua approved administrative
+completion of Sprint 2 with limitations. This is a scope and status decision,
+not verification: pending rows, unverified scenarios, and documented
+deferrals retain their existing dispositions and remain visible below.
+
 
 ## 1. Master Acceptance Summary
 

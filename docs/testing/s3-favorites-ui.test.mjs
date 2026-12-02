@@ -23,6 +23,9 @@ import { authService } from "../../apps/frontend/src/services/auth-service.ts";
 import { bookService } from "../../apps/frontend/src/services/book-service.ts";
 import { createCloudContentApi } from "../../apps/frontend/src/services/cloud-content-api.ts";
 import { createFavoriteService, favoriteService } from "../../apps/frontend/src/services/favorite-service.ts";
+import { commentService } from "../../apps/frontend/src/services/comment-service.ts";
+import { publisherApplicationService } from "../../apps/frontend/src/services/publisher-application-service.ts";
+import { ratingService } from "../../apps/frontend/src/services/rating-service.ts";
 import { AuthError } from "../../apps/frontend/src/types/auth.ts";
 
 const reader = "reader-a";
@@ -41,7 +44,7 @@ function snapshot(books, readerUid = reader) {
 
 function approvedBook(book) {
   return {
-    ...book, status: "approved", createdAt: savedAt, ownerDisplayName: "Publisher",
+    ...book, status: "approved", createdAt: savedAt, ownerId: "publisher-uid", ownerDisplayName: "Publisher",
     categoryId: "", genreId: "",
   };
 }
@@ -83,6 +86,7 @@ function createApiFixture() {
     calls.push(request);
     return fixture.respond(request);
   });
+
   return { fixture, auth, calls, service: createFavoriteService(api) };
 }
 
@@ -107,9 +111,9 @@ function installBrowserFixture(t, api, { online = true } = {}) {
   });
 
   return {
-    async render(node) {
+    async render(node, options) {
       let renderer;
-      await act(async () => { renderer = create(node); });
+      await act(async () => { renderer = create(node, options); });
       renderers.push(renderer);
       return renderer;
     },
@@ -520,5 +524,201 @@ describe("S3-T03 IndexedDB and reader UI", () => {
     assert.equal(findButton(renderer.root, "My Favorites"), undefined);
     assert.doesNotMatch(visibleText(renderer), /Author: Ada Author/);
     assert.ok(findButton(renderer.root, "Browse catalog without signing in"));
+  });
+});
+
+describe("Catalog access for publisher and moderator accounts", () => {
+  for (const role of ["moderator", "publisher", "reader"]) {
+    test(`${role} can browse approved books with appropriate comment controls`, async (t) => {
+      const api = createApiFixture();
+      const browser = installBrowserFixture(t, api);
+      const user = { id: `${role}-1`, displayName: role, email: `${role}@example.test`, role };
+      t.mock.method(authService, "getCurrentSession", async () => ({ user, authenticatedAt: savedAt }));
+      t.mock.method(authService, "logout", async () => {});
+      t.mock.method(bookService, "listApprovedBooks", async () => [{
+        ...approvedBook(orbit), description: "An approved book", fileFormat: "pdf", fileSizeBytes: 123,
+      }]);
+      t.mock.method(bookService, "listPendingBooks", async () => []);
+      t.mock.method(bookService, "listPublisherBooks", async () => []);
+      t.mock.method(commentService, "listAllForModeration", async () => []);
+      t.mock.method(publisherApplicationService, "listPendingApplications", async () => ({ success: true, data: [] }));
+      t.mock.method(commentService, "listBookComments", async () => [{
+        id: "comment-1", bookId: orbit.id, content: "Visible review", authorId: "reader-2",
+        authorDisplayName: "Reader", createdAt: savedAt, isDeleted: false,
+      }]);
+      t.mock.method(ratingService, "getBookRatings", async (bookId) => ({
+        success: true, data: {
+          summary: { bookId, count: 0, average: 0, updatedAt: savedAt },
+          ratings: [], fromCache: false, pendingMutation: null,
+        },
+      }));
+      const renderer = await browser.render(element(App));
+      if (role === "moderator") {
+        assert.match(visibleText(renderer), /Moderation workspace/);
+        assert.doesNotMatch(visibleText(renderer), /Book catalog/);
+        await act(async () => click(renderer.root, "Browse catalog"));
+      }
+      await waitFor(() => assert.ok(findButton(renderer.root, "View details for Orbit")));
+      assert.match(visibleText(renderer), /Book catalog/);
+      await act(async () => click(renderer.root, "View details for Orbit"));
+      await waitFor(() => assert.match(visibleText(renderer), /Visible review/));
+      assert.equal(Boolean(findButton(renderer.root, "Post")), role === "reader");
+      assert.equal(Boolean(findButton(renderer.root, "My Favorites")), role === "reader");
+      assert.equal(renderer.root.findAllByProps({ role: "radiogroup" }).length, role === "reader" ? 1 : 0);
+      assert.equal(Boolean(findButton(renderer.root, "Delete comment by Reader")), role === "moderator");
+      assert.equal(Boolean(findButton(renderer.root, "Revoke publisher access for Orbit")), role === "moderator");
+      if (role === "moderator") {
+        await act(async () => click(renderer.root, "Back to moderation"));
+        assert.match(visibleText(renderer), /Moderation workspace/);
+        assert.doesNotMatch(visibleText(renderer), /Book catalog/);
+        await act(async () => click(renderer.root, "Browse catalog"));
+        await act(async () => click(renderer.root, "Log out"));
+        assert.ok(findButton(renderer.root, "Browse catalog without signing in"));
+        assert.equal(findButton(renderer.root, "Back to moderation"), undefined);
+      }
+      if (role === "publisher") {
+        await act(async () => click(renderer.root, "My publications"));
+        assert.match(visibleText(renderer), /My Published & Submitted Books/);
+        await act(async () => click(renderer.root, "Back to catalog"));
+        assert.match(visibleText(renderer), /Book catalog/);
+      }
+    });
+  }
+
+  test("catalog comment load failures are visible instead of appearing empty", async (t) => {
+    const api = createApiFixture();
+    const browser = installBrowserFixture(t, api);
+    const user = { id: "publisher-1", displayName: "Publisher", role: "publisher" };
+    t.mock.method(authService, "getCurrentSession", async () => ({ user, authenticatedAt: savedAt }));
+    t.mock.method(bookService, "listApprovedBooks", async () => [{
+      ...approvedBook(orbit), description: "An approved book", fileFormat: "pdf", fileSizeBytes: 123,
+    }]);
+    t.mock.method(commentService, "listBookComments", async () => { throw new Error("offline"); });
+    t.mock.method(ratingService, "getBookRatings", async (bookId) => ({
+      success: true, data: {
+        summary: { bookId, count: 0, average: 0, updatedAt: savedAt },
+        ratings: [], fromCache: false, pendingMutation: null,
+      },
+    }));
+    const renderer = await browser.render(element(App));
+    await waitFor(() => assert.ok(findButton(renderer.root, "View details for Orbit")));
+    await act(async () => click(renderer.root, "View details for Orbit"));
+    await waitFor(() => assert.match(visibleText(renderer), /Could not load comments/));
+    assert.doesNotMatch(visibleText(renderer), /No comments yet/);
+  });
+
+  test("moderator confirms a reason, handles failure and removes only the chosen comment", async (t) => {
+    const api = createApiFixture();
+    const browser = installBrowserFixture(t, api);
+    const moderator = { id: "moderator-1", displayName: "Moderator", role: "moderator" };
+    t.mock.method(authService, "getCurrentSession", async () => ({ user: moderator, authenticatedAt: savedAt }));
+    t.mock.method(bookService, "listApprovedBooks", async () => [{
+      ...approvedBook(orbit), description: "An approved book", fileFormat: "pdf", fileSizeBytes: 123,
+    }]);
+    t.mock.method(bookService, "listPendingBooks", async () => []);
+    t.mock.method(commentService, "listAllForModeration", async () => []);
+    t.mock.method(publisherApplicationService, "listPendingApplications", async () => ({ success: true, data: [] }));
+    t.mock.method(commentService, "listBookComments", async () => [
+      { id: "comment-1", bookId: orbit.id, content: "First comment", authorId: "reader-1", authorDisplayName: "First", createdAt: savedAt, isDeleted: false },
+      { id: "comment-2", bookId: orbit.id, content: "Second comment", authorId: "reader-2", authorDisplayName: "Second", createdAt: savedAt, isDeleted: false },
+    ]);
+    t.mock.method(ratingService, "getBookRatings", async (bookId) => ({
+      success: true, data: {
+        summary: { bookId, count: 0, average: 0, updatedAt: savedAt },
+        ratings: [], fromCache: false, pendingMutation: null,
+      },
+    }));
+    const pending = deferred();
+    const remove = t.mock.method(commentService, "moderateComment", async () => pending.promise);
+    const renderer = await browser.render(element(App), {
+      createNodeMock: (node) => node.type === "dialog" ? {
+        open: false, showModal() { this.open = true; }, close() { this.open = false; },
+      } : null,
+    });
+    await act(async () => click(renderer.root, "Browse catalog"));
+    await waitFor(() => assert.ok(findButton(renderer.root, "View details for Orbit")));
+    await act(async () => click(renderer.root, "View details for Orbit"));
+    await waitFor(() => assert.ok(findButton(renderer.root, "Delete comment by First")));
+    await act(async () => click(renderer.root, "Delete comment by First"));
+    assert.match(visibleText(renderer), /Delete this comment\?/);
+    await act(async () => click(renderer.root, "Cancel"));
+    assert.equal(remove.mock.callCount(), 0);
+    assert.match(visibleText(renderer), /First comment/);
+
+    await act(async () => click(renderer.root, "Delete comment by First"));
+    let escapePrevented = false;
+    await act(async () => renderer.root.findByType("dialog").props.onCancel({ preventDefault() { escapePrevented = true; } }));
+    assert.equal(escapePrevented, true);
+    assert.equal(renderer.root.findAllByType("dialog").length, 0);
+    assert.equal(remove.mock.callCount(), 0);
+    await act(async () => click(renderer.root, "Delete comment by First"));
+    await act(async () => renderer.root.findByType("form").props.onSubmit({ preventDefault() {} }));
+    assert.equal(remove.mock.callCount(), 0);
+    assert.match(visibleText(renderer), /Removal reason must contain/);
+    await act(async () => renderer.root.findByProps({ id: "comment-removal-reason" }).props.onChange({ target: { value: "  Rule violation  " } }));
+    const submit = renderer.root.findByType("form").props.onSubmit;
+    await act(async () => { submit({ preventDefault() {} }); submit({ preventDefault() {} }); });
+    assert.equal(remove.mock.callCount(), 1);
+    assert.deepEqual(remove.mock.calls[0].arguments, [moderator, "comment-1", "Rule violation"]);
+    assert.equal(findButton(renderer.root, "Cancel").props.disabled, true);
+    await act(async () => renderer.root.findByType("dialog").props.onCancel({ preventDefault() {} }));
+    assert.equal(renderer.root.findAllByType("dialog").length, 1);
+    await act(async () => pending.resolve({ success: false, error: { code: "SERVICE_UNAVAILABLE", message: "Try again later." } }));
+    assert.match(visibleText(renderer), /Try again later/);
+    assert.match(visibleText(renderer), /First comment/);
+    remove.mock.mockImplementation(async () => ({ success: true, data: { id: "comment-1", isDeleted: true } }));
+    await act(async () => renderer.root.findByType("form").props.onSubmit({ preventDefault() {} }));
+    assert.equal(remove.mock.callCount(), 2);
+    assert.doesNotMatch(visibleText(renderer), /First comment/);
+    assert.match(visibleText(renderer), /Second comment/);
+    assert.match(visibleText(renderer), /Comment removed/);
+    assert.equal(renderer.root.findAllByType("dialog").length, 0);
+  });
+
+  test("moderator confirms publisher identity and reason before revocation", async (t) => {
+    const api = createApiFixture();
+    const browser = installBrowserFixture(t, api);
+    const moderator = { id: "moderator-1", displayName: "Moderator", role: "moderator" };
+    t.mock.method(authService, "getCurrentSession", async () => ({ user: moderator, authenticatedAt: savedAt }));
+    t.mock.method(bookService, "listApprovedBooks", async () => [orbit, archive].map(book => ({
+      ...approvedBook(book), description: "An approved book", fileFormat: "pdf", fileSizeBytes: 123,
+    })));
+    t.mock.method(bookService, "listPendingBooks", async () => []);
+    t.mock.method(commentService, "listAllForModeration", async () => []);
+    t.mock.method(publisherApplicationService, "listPendingApplications", async () => ({ success: true, data: [] }));
+    const pending = deferred();
+    const revoke = t.mock.method(publisherApplicationService, "revokePublisher", async () => pending.promise);
+    const renderer = await browser.render(element(App), {
+      createNodeMock: (node) => node.type === "dialog" ? {
+        open: false, showModal() { this.open = true; }, close() { this.open = false; },
+      } : null,
+    });
+    await act(async () => click(renderer.root, "Browse catalog"));
+    await waitFor(() => assert.ok(findButton(renderer.root, "Revoke publisher access for Orbit")));
+    await act(async () => click(renderer.root, "Revoke publisher access for Orbit"));
+    assert.match(visibleText(renderer), /Account ID: publisher-uid/);
+    assert.match(visibleText(renderer), /Book: Orbit/);
+    await act(async () => click(renderer.root, "Cancel"));
+    assert.equal(revoke.mock.callCount(), 0);
+    await act(async () => click(renderer.root, "Revoke publisher access for Orbit"));
+    await act(async () => renderer.root.findByType("form").props.onSubmit({ preventDefault() {} }));
+    assert.equal(revoke.mock.callCount(), 0);
+    assert.match(visibleText(renderer), /Revocation reason must contain/);
+    await act(async () => renderer.root.findByProps({ id: "publisher-revocation-reason" }).props.onChange({ target: { value: "  Policy violation  " } }));
+    const submit = renderer.root.findByType("form").props.onSubmit;
+    await act(async () => { submit({ preventDefault() {} }); submit({ preventDefault() {} }); });
+    assert.equal(revoke.mock.callCount(), 1);
+    assert.deepEqual(revoke.mock.calls[0].arguments, ["publisher-uid", "Policy violation"]);
+    assert.equal(findButton(renderer.root, "Cancel").props.disabled, true);
+    await act(async () => pending.resolve({ success: false, error: { code: "FORBIDDEN", message: "Not authorized." } }));
+    assert.match(visibleText(renderer), /Not authorized/);
+    assert.equal(findButton(renderer.root, "Revoke publisher access for Orbit").props.disabled, false);
+    revoke.mock.mockImplementation(async () => ({ success: true, data: { uid: "publisher-uid", role: "reader" } }));
+    await act(async () => renderer.root.findByType("form").props.onSubmit({ preventDefault() {} }));
+    assert.equal(revoke.mock.callCount(), 2);
+    assert.equal(renderer.root.findAllByType("dialog").length, 0);
+    assert.match(visibleText(renderer), /Publisher access revoked for account publisher-uid/);
+    assert.equal(findButton(renderer.root, "Revoke publisher access for Orbit").props.disabled, true);
+    assert.equal(findButton(renderer.root, "Revoke publisher access for Archive").props.disabled, true);
   });
 });

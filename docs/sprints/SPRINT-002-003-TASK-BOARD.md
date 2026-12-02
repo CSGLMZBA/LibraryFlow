@@ -77,6 +77,27 @@ Karlo and Dante coordinate before editing shared UI files; Bryan and Juan
 coordinate changes to shared authorization or route files. Provider access or
 live credentials may require Carlos's help.
 
+### S3-T01 catalog navigation follow-up
+
+- **Owner:** Carlos Gabriel Martinez Bazaldua; **agent:** Orwell;
+  **date:** 2026-12-02; **branch:** `main`.
+- **Status:** In progress; local implementation and automated verification
+  completed, awaiting owner review and browser/deployed verification.
+- **Story/contract:** US-PUB-002, US-REA-011, US-MOD-003, US-MOD-007;
+  SPEC-002-CONTRACTS §§3–4.
+  **Dependencies:** existing approved catalog, publisher dashboard, and
+  moderator dashboard. **Acceptance:** S3-AC-015 integration follow-up;
+  no sprint acceptance disposition changed.
+- **Scope:** moderators can switch between moderation and the approved public
+  catalog; publishers retain existing catalog access. Both can read public
+  comments without reader-only actions. Moderators can confirm comment removal
+  with a reason from the catalog using the existing moderation route. Moderators
+  can also confirm publisher revocation with a reason and account ID. No API
+  routes changed.
+- **Verification:** `npm run typecheck`, `npm run build`, `npm test`; focused
+  role-navigation and comment tests. See
+  [Orwell's session log](../agent-logs/orwell-s3-t01-catalog-navigation.md).
+
 ### S3-T01 progress
 
 - **Owner:** Carlos Gabriel Martinez Bazaldua; **date:** 2026-12-01.

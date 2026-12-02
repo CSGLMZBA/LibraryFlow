@@ -28,6 +28,7 @@ function WorkspaceShell() {
   // Switch between the catalog and publisher dashboard.
   const [showPublisherDashboard, setShowPublisherDashboard] =
     useState(false);
+  const [catalogModeratorId, setCatalogModeratorId] = useState<string | null>(null);
 
   // Switch between the catalog and publisher application form (readers only).
   const [showPublisherApplication, setShowPublisherApplication] =
@@ -73,6 +74,7 @@ function WorkspaceShell() {
                 type="button"
                 onClick={() => {
                   setShowPublisherDashboard(false);
+                  setCatalogModeratorId(null);
                   setShowPublisherApplication(false);
                   setShowReaderApplicationStatus(false);
                   setFavoritesNavigation(null);
@@ -211,8 +213,20 @@ function WorkspaceShell() {
               </div>
             )}
 
+            {user.role === "moderator" && (
+              <div className="mb-6 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setCatalogModeratorId(catalogModeratorId === user.id ? null : user.id)}
+                  className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-indigo-600"
+                >
+                  {catalogModeratorId === user.id ? "Back to moderation" : "Browse catalog"}
+                </button>
+              </div>
+            )}
+
             {/* Show moderator, publisher, reader application, or catalog workspace */}
-            {user.role === "moderator" ? (
+            {user.role === "moderator" && catalogModeratorId !== user.id ? (
               <ModeratorDashboardPage moderator={user} />
             ) : user.role === "publisher" &&
             showPublisherDashboard ? (

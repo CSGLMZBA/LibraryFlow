@@ -5,10 +5,11 @@
 Convert the Sprint 1 MVP into a deployable, cloud-backed platform where users
 receive publisher status only after administrator approval.
 
-## Status: Closed with limitations (2026)
+## Status: Complete — administrative closure with limitations (2026-12-02)
 
-Sprint 2 was administratively closed with incomplete and unverified acceptance
-items. Implemented functionality and its limitations are tracked in the
+Carlos Gabriel Martinez Bazaldua approved administrative completion of Sprint 2
+on 2026-12-02, with incomplete and unverified acceptance items explicitly
+carried forward. Implemented functionality and its limitations are tracked in the
 [acceptance register](../testing/S2-ACCEPTANCE-REGISTER.md); this closure is
 not evidence that every original definition-of-done item passed.
 
@@ -17,10 +18,11 @@ deletion jobs and worker, bans/lift (`ENABLE_BAN_API`), Supabase private storage
 notification inbox, Firestore content stores (`ENABLE_CLOUD_CONTENT`), frontend
 cloud mode (`VITE_CONTENT_MODE=cloud`), Netlify/Render deployment checks.
 
-Honest limitations (carried to Sprint 3, see `S2-ACCEPTANCE-REGISTER.md`):
-cloud flags default off and were not yet verified live in a browser; 11 TODO
-tests remain; account-deletion scope needs approval; no migration of
-browser-only books; no publisher-initiated delete in cloud mode.
+The acceptance register retains historical limitations and later reconciliation
+evidence. Pending acceptance rows, unverified scenarios and owner-approved
+deferrals remain visible there; administrative completion does not convert
+them into passed tests. Browser-only books are not migrated and there is no
+publisher-initiated delete in cloud mode.
 
 ## Sprint 2 Definition of Done
 

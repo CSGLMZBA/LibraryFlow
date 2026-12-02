@@ -4,6 +4,8 @@ import BookCard from "../components/BookCard";
 import { BookRatingsSection } from "../components/BookRatingsSection";
 import BookReader from "../components/BookReader";
 import { FavoriteButton, FavoritesFeedback } from "../components/FavoriteButton";
+import { ModerateCommentDialog } from "../components/ModerateCommentDialog";
+import { RevokePublisherDialog } from "../components/RevokePublisherDialog";
 import { useClassifications } from "../hooks/use-classifications";
 import { listApprovedBooksForFavorites, type Favorites } from "../hooks/useFavorites";
 import { bookService } from "../services/book-service";
@@ -44,6 +46,13 @@ export default function CatalogPage({ favorites, initialBookId }: CatalogPagePro
   const [comments, setComments] = useState<BookComment[]>([]);
   const [commentText, setCommentText] = useState("");
   const [commentError, setCommentError] = useState<string | null>(null);
+  const [commentLoadError, setCommentLoadError] = useState<string | null>(null);
+  const [commentsLoading, setCommentsLoading] = useState(false);
+  const [commentToRemove, setCommentToRemove] = useState<BookComment | null>(null);
+  const [moderationNotice, setModerationNotice] = useState<string | null>(null);
+  const [publisherToRevoke, setPublisherToRevoke] = useState<BookRecord | null>(null);
+  const [revokedPublishers, setRevokedPublishers] = useState<Set<string>>(() => new Set());
+  const [revocationNotice, setRevocationNotice] = useState<string | null>(null);
 
   const { categories, genres } = useClassifications();
   const visibleGenres = useMemo(
@@ -83,15 +92,23 @@ export default function CatalogPage({ favorites, initialBookId }: CatalogPagePro
   }, [initialBookId, selectedBook]);
 
   useEffect(() => {
+    let active = true;
+    setComments([]);
+    setCommentLoadError(null);
+    setCommentsLoading(false);
+    setCommentToRemove(null);
+    setModerationNotice(null);
     if (!selectedBook) {
-      setComments([]);
       setCommentText("");
       setCommentError(null);
       return;
     }
+    setCommentsLoading(true);
     void commentService.listBookComments(selectedBook.id)
-      .then(setComments)
-      .catch(() => setComments([]));
+      .then((items) => { if (active) setComments(items); })
+      .catch(() => { if (active) setCommentLoadError("Could not load comments. Close and reopen the book details to try again."); })
+      .finally(() => { if (active) setCommentsLoading(false); });
+    return () => { active = false; };
   }, [selectedBook]);
 
   async function postComment() {
@@ -107,7 +124,12 @@ export default function CatalogPage({ favorites, initialBookId }: CatalogPagePro
       return;
     }
     setCommentText("");
-    setComments(await commentService.listBookComments(selectedBook.id));
+    try {
+      setComments(await commentService.listBookComments(selectedBook.id));
+      setCommentLoadError(null);
+    } catch {
+      setCommentLoadError("Comment posted, but comments could not be refreshed. Close and reopen the book details to try again.");
+    }
   }
 
   const filteredBooks = useMemo(
@@ -187,6 +209,20 @@ export default function CatalogPage({ favorites, initialBookId }: CatalogPagePro
 
   return (
     <section aria-labelledby="catalog-title" className="space-y-6">
+      {user?.role === "moderator" && publisherToRevoke && (
+        <RevokePublisherDialog
+          key={publisherToRevoke.id}
+          publisherId={publisherToRevoke.ownerId}
+          publisherName={publisherToRevoke.ownerDisplayName}
+          bookTitle={publisherToRevoke.title}
+          onCancel={() => setPublisherToRevoke(null)}
+          onRevoked={(publisherId) => {
+            setRevokedPublishers((previous) => new Set(previous).add(publisherId));
+            setPublisherToRevoke(null);
+            setRevocationNotice(`Publisher access revoked for account ${publisherId}.`);
+          }}
+        />
+      )}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id="catalog-title" className="text-2xl font-bold text-slate-900">Book catalog</h2>
@@ -198,6 +234,7 @@ export default function CatalogPage({ favorites, initialBookId }: CatalogPagePro
       </div>
 
       {favorites && <FavoritesFeedback favorites={favorites} />}
+      {revocationNotice && <p role="status" className="text-sm text-emerald-800">{revocationNotice}</p>}
       {!user && <p className="text-sm text-slate-600">Sign in as a reader to save favorites.</p>}
       {requestedBookUnavailable && <p role="status" className="text-sm text-slate-600">This favorite book is no longer publicly available.</p>}
 
@@ -240,6 +277,13 @@ export default function CatalogPage({ favorites, initialBookId }: CatalogPagePro
                   <h3 ref={detailsHeading} id="book-details-title" tabIndex={-1} className="text-xl font-bold text-slate-900">{selectedBook.title}</h3>
                   <p className="text-slate-600">Author: {selectedBook.author}</p>
                   <p className="text-sm text-slate-600">Publisher: {selectedBook.ownerDisplayName}</p>
+                  {user?.role === "moderator" && (
+                    <button type="button" disabled={revokedPublishers.has(selectedBook.ownerId)}
+                      onClick={() => { setRevocationNotice(null); setPublisherToRevoke(selectedBook); }}
+                      className="mt-2 rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
+                      {revokedPublishers.has(selectedBook.ownerId) ? "Publisher access revoked" : "Revoke publisher access"}
+                    </button>
+                  )}
                 </div>
                 <button type="button" onClick={() => setSelectedBook(null)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm">Close details</button>
               </div>
@@ -266,29 +310,38 @@ export default function CatalogPage({ favorites, initialBookId }: CatalogPagePro
                 bookTitle={selectedBook.title}
                 user={user}
               />
-              {user?.role === "reader" && (
+              {user && (
                 <div className="mt-5 border-t border-indigo-200 pt-5">
                   <h4 className="font-semibold text-slate-900">Reader comments</h4>
-                  {commentError && <p role="alert" className="mt-2 text-sm text-red-700">{commentError}</p>}
-                  <div className="mt-3 flex gap-2">
-                    <input
-                      value={commentText}
-                      onChange={(event) => setCommentText(event.target.value)}
-                      maxLength={COMMENT_MAX_LENGTH}
-                      placeholder="Share an opinion..."
-                      className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void postComment()}
-                      disabled={!commentText.trim()}
-                      className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-                    >
-                      Post
-                    </button>
-                  </div>
-                  <p className="mt-1 text-xs text-slate-500">{commentText.length}/{COMMENT_MAX_LENGTH}</p>
-                  {comments.length === 0 ? (
+                  {moderationNotice && <p role="status" className="mt-2 text-sm text-emerald-800">{moderationNotice}</p>}
+                  {user.role === "reader" && (
+                    <>
+                      {commentError && <p role="alert" className="mt-2 text-sm text-red-700">{commentError}</p>}
+                      <div className="mt-3 flex gap-2">
+                        <input
+                          value={commentText}
+                          onChange={(event) => setCommentText(event.target.value)}
+                          maxLength={COMMENT_MAX_LENGTH}
+                          placeholder="Share an opinion..."
+                          className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void postComment()}
+                          disabled={!commentText.trim()}
+                          className="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+                        >
+                          Post
+                        </button>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-500">{commentText.length}/{COMMENT_MAX_LENGTH}</p>
+                    </>
+                  )}
+                  {commentLoadError ? (
+                    <p role="alert" className="mt-3 text-sm text-red-700">{commentLoadError}</p>
+                  ) : commentsLoading ? (
+                    <p role="status" className="mt-3 text-sm text-slate-500">Loading comments...</p>
+                  ) : comments.length === 0 ? (
                     <p className="mt-3 text-sm text-slate-500">No comments yet.</p>
                   ) : (
                     <ul className="mt-3 space-y-2">
@@ -298,9 +351,29 @@ export default function CatalogPage({ favorites, initialBookId }: CatalogPagePro
                           <p className="mt-1 text-xs text-slate-500">
                             {comment.authorDisplayName} · {new Date(comment.createdAt).toLocaleString()}
                           </p>
+                          {user.role === "moderator" && (
+                            <button type="button" onClick={() => { setModerationNotice(null); setCommentToRemove(comment); }}
+                              aria-label={`Delete comment by ${comment.authorDisplayName}`}
+                              className="mt-2 rounded-lg border border-red-300 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50">
+                              Delete comment
+                            </button>
+                          )}
                         </li>
                       ))}
                     </ul>
+                  )}
+                  {user.role === "moderator" && commentToRemove && (
+                    <ModerateCommentDialog
+                      key={commentToRemove.id}
+                      comment={commentToRemove}
+                      moderator={user}
+                      onCancel={() => setCommentToRemove(null)}
+                      onRemoved={(commentId) => {
+                        setComments((previous) => previous.filter((comment) => comment.id !== commentId));
+                        setCommentToRemove(null);
+                        setModerationNotice("Comment removed.");
+                      }}
+                    />
                   )}
                 </div>
               )}
@@ -318,6 +391,17 @@ export default function CatalogPage({ favorites, initialBookId }: CatalogPagePro
                     aria-label={`View details for ${book.title}`} className="block w-full rounded-xl text-left focus:outline-none focus:ring-2 focus:ring-indigo-500">
                     <BookCard title={book.title} author={book.author} />
                   </button>
+                  {user?.role === "moderator" && (
+                    <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
+                      <span>Publisher: {book.ownerDisplayName}</span>
+                      <button type="button" disabled={revokedPublishers.has(book.ownerId)}
+                        onClick={() => { setRevocationNotice(null); setPublisherToRevoke(book); }}
+                        aria-label={`Revoke publisher access for ${book.title}`}
+                        className="rounded-lg border border-red-300 px-3 py-1.5 font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
+                        {revokedPublishers.has(book.ownerId) ? "Access revoked" : "Revoke access"}
+                      </button>
+                    </div>
+                  )}
                   {favorites && book.status === "approved" && <FavoriteButton book={book} favorites={favorites} />}
                 </li>
               ))}
