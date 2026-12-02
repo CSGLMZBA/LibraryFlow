@@ -62,6 +62,19 @@ Karlo and Dante coordinate before editing shared UI files; Bryan and Juan
 coordinate changes to shared authorization or route files. Provider access or
 live credentials may require Carlos's help.
 
+### S3-T04 progress
+
+- **Owner:** Cesar Cutberto Hortelano Jimenez; **agent:** Sentinel; **date:** 2026-12-01.
+- **Status:** `Ready for review` (awaiting live deployed browser verification for Sprint 3 favorites/ratings and Carlos's disposition/sign-off).
+- **Branch:** `test/s3-t04-acceptance-reconciliation`.
+- **Dependencies/contracts:** S3-T02, S3-T03, S3-T05, S3-T06, S3-T07 (merged on `develop` at `03aef55`); `SPEC-002-CONTRACTS.md` §§1–6, `SPEC-003-CONTRACTS.md` §§1, 3, 4, 7–10.
+- **Work performed:**
+  - Identified and fixed two Sprint 3 baseline defects on `develop`: added `--tsconfig apps/frontend/tsconfig.json` to `package.json` `test:sprint3` (resolving JSX `React is not defined` in `s3-favorites-ui.test.mjs`) and added `accountFixture(t)` to the E2E integration test in `s3-ratings-ui.test.mjs` (resolving `503 VISIBILITY_UNAVAILABLE` after `S3-T05` merged).
+  - Individually reconciled all 11 Sprint 2 `test.todo` cases (`TC-S2-011`, `013`, `014`, `018`, `020/021`, `022` in `s2-publisher-application.test.mjs`; `TC-S2-026`, `036`, `037`, `038`, `039` in `s2-security-session.test.mjs`) and recorded per-TODO dispositions (including the Sprint 2 book offline-write-queue exception request for `TC-S2-026`).
+  - Added `docs/testing/s3-cross-role-acceptance.test.mjs` verifying Sprint 3 favorites, ratings, privacy, summary math, and cross-role isolation over real HTTP + Express.
+- **Verification:** `npm run typecheck` (exit 0), `npm run build` (exit 0), `npm test` (**306 passed, 0 failed, 0 skipped, 0 TODO**: Sprint 1 20/20, Sprint 2 230/230, Sprint 3 56/56).
+- **Evidence & log:** [S3-ACCEPTANCE-REGISTER.md](../testing/S3-ACCEPTANCE-REGISTER.md) (`S3-AC-016` & cross-role section), [S2-ACCEPTANCE-REGISTER.md](../testing/S2-ACCEPTANCE-REGISTER.md), and [sentinel-s3-t04-reconciliation.md](../agent-logs/sentinel-s3-t04-reconciliation.md).
+
 ### S3-T05 progress
 
 - **Owner:** Bryan Alessandro Peralta Gutierrez; **agent:** Codex (continuing
