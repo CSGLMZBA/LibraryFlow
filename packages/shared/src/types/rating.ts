@@ -24,8 +24,10 @@ export type RatingSummary = {
 export type SetBookRatingDto = {
   stars: RatingStars;
   revision?: number;
+  mutationId?: string;
 };
 
 export type DeleteBookRatingDto = {
   revision: number;
+  mutationId?: string;
 };

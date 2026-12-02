@@ -105,6 +105,26 @@ test("in-memory rating repository stores deterministic IDs and returns defensive
   assert.equal(await repository.getSummary("book-a"), null);
 });
 
+test("in-memory rating mutation IDs replay and reject conflicting reuse across books", async () => {
+  const repository = new InMemoryRatingRepository();
+  const books = new BookRepository();
+  await books.save(book("rated"));
+  await books.save(book("other"));
+  const first = new RatingService(repository, books, async () => true);
+  const second = new RatingService(repository, books, async () => true);
+  const id = "e426c457-c996-460b-8de0-94c59aeb1001";
+  const [created, replay] = await Promise.all([
+    first.setRating("reader", "rated", { stars: 4, mutationId: id }),
+    second.setRating("reader", "rated", { stars: 4, mutationId: id }),
+  ]);
+  assert.deepEqual(created, replay);
+  await assert.rejects(second.setRating("reader", "other", { stars: 4, mutationId: id }), { code: "DUPLICATE_RESOURCE" });
+  await assert.rejects(second.deleteRating("reader", "rated", { revision: 1, mutationId: id }), { code: "DUPLICATE_RESOURCE" });
+  assert.equal((await second.setRating("other-reader", "other", { stars: 4, mutationId: id })).readerUid, "other-reader");
+  repository.clear();
+  assert.equal(await repository.findMutation("reader", id), null);
+});
+
 test("rating service validates, creates once, updates revisions, and maintains summaries", async () => {
   const repository = new InMemoryRatingRepository();
   const books = new BookRepository();
@@ -295,5 +315,16 @@ test("rating routes use direct ApiResponse data and leave book ratings readable"
   );
   assert.equal(missing.statusCode, 404);
   assert.equal(missing.body.error.code, "NOT_FOUND");
+  const mutationId = "e426c457-c996-460b-8de0-94c59aeb1001";
+  const replayCreate = await call(router, "PUT", `/books/${bookId}/rating`, { stars: 2, mutationId });
+  const replayAgain = await call(router, "PUT", `/books/${bookId}/rating`, { stars: 2, mutationId });
+  assert.equal(replayCreate.statusCode, 200);
+  assert.deepEqual(replayAgain.body, replayCreate.body);
+  const reuse = await call(router, "PUT", `/books/${bookId}/rating`, { stars: 3, mutationId });
+  assert.equal(reuse.statusCode, 409);
+  assert.equal(reuse.body.error.code, "DUPLICATE_RESOURCE");
+  const invalidId = await call(router, "PUT", `/books/${bookId}/rating`, { stars: 3, mutationId: "bad" });
+  assert.equal(invalidId.statusCode, 400);
+  assert.equal(invalidId.body.error.field, "mutationId");
   ratingRepository.clear();
 });

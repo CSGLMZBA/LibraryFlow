@@ -133,6 +133,11 @@ live credentials may require Carlos's help.
   delegated the S3-T03 offline UI to Orwell. Server replay is in progress;
   the client queue remains blocked until S3-T02 is complete. Unsent changes
   are to remain scoped to the same reader across logout.
+- **Rating replay follow-up:** Carlos approved server mutation IDs and
+  delegated offline rating preparation to Orwell. The server-only work and
+  emulator tests are documented in the S3-T02 session log and the
+  work-in-progress commit containing this entry; S3-T06 integration and
+  acceptance remain blocked.
 
 ### S3-T03 contract-only follow-up
 
@@ -162,6 +167,18 @@ live credentials may require Carlos's help.
 - **Verification:** `npm run typecheck` (exit 0), `npm run build` (exit 0), `npm test` (**306 passed, 0 failed, 0 skipped, 0 TODO**: Sprint 1 20/20, Sprint 2 230/230, Sprint 3 56/56).
 - **Evidence & log:** [S3-ACCEPTANCE-REGISTER.md](../testing/S3-ACCEPTANCE-REGISTER.md) (`S3-AC-016` & cross-role section), [S2-ACCEPTANCE-REGISTER.md](../testing/S2-ACCEPTANCE-REGISTER.md), and [sentinel-s3-t04-reconciliation.md](../agent-logs/sentinel-s3-t04-reconciliation.md).
 
+### S3-T04 review follow-up
+
+- **Owner:** Cesar Cutberto Hortelano Jimenez; Carlos authorized Orwell to
+  review acceptance evidence on 2026-12-02.
+- **Status:** Blocked for final acceptance; the listed S3-T04 dependencies
+  are not all Done, deployed verification and owner dispositions are pending.
+- **Branch:** `chore/s3-dependency-remediation`; documentation follow-up is
+  in the work-in-progress commit containing this entry. No acceptance result
+  has been changed.
+- **Evidence, limitations and verification:** see
+  [Orwell's review log](../agent-logs/orwell-s3-t04-acceptance-review.md).
+
 ### S3-T05 progress
 
 - **Owner:** Bryan Alessandro Peralta Gutierrez; **agent:** Codex (continuing
@@ -182,6 +199,17 @@ live credentials may require Carlos's help.
 - **Outstanding:** human review, real-token deployed integration and durable
   favorite/rating persistence evidence. S3-AC-013 stays Pending. No remote
   branch, PR, merge or deployment was written during this session.
+
+### S3-T06 replay review follow-up
+
+- **Owner:** Dante Uriel Juarez Tolentino; Carlos authorized Orwell's offline
+  ratings handoff on 2026-12-02.
+- **Status:** Blocked from integration until S3-T02 is Done. Carlos approved
+  the detailed server replay contract.
+- **Branch:** `chore/s3-dependency-remediation`; review is in the
+  work-in-progress commit containing this entry.
+- **Evidence and identified gaps:** see
+  [Orwell's review log](../agent-logs/orwell-s3-t06-replay-review.md).
 
 ### S3-T07 progress
 

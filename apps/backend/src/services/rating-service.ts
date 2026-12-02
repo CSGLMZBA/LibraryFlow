@@ -8,8 +8,11 @@ import type {
 } from "@library-flow/shared";
 import {
   ratingRepository,
+  matchesRatingMutation,
   type AtomicRatingRepository,
+  type RatingChange,
   type RatingRepository,
+  type StoredRatingMutation,
 } from "../repositories/rating-repository.js";
 import {
   bookRepository,
@@ -76,6 +79,39 @@ const repositoryBookLocks = new WeakMap<
   RatingRepository,
   Map<string, Promise<void>>
 >();
+const repositoryMutationLocks = new WeakMap<RatingRepository, Map<string, Promise<void>>>();
+
+function mutationId(value: unknown): string | undefined {
+  if (value === undefined) return undefined;
+  if (typeof value !== "string" ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) {
+    throw new ValidationError("mutationId must be a version 4 UUID.", "mutationId");
+  }
+  return value.toLowerCase();
+}
+
+async function serializeMutation<T>(
+  repository: RatingRepository,
+  key: string,
+  operation: () => Promise<T>,
+): Promise<T> {
+  let locks = repositoryMutationLocks.get(repository);
+  if (!locks) {
+    locks = new Map();
+    repositoryMutationLocks.set(repository, locks);
+  }
+  const previous = locks.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const current = new Promise<void>(resolve => { release = resolve; });
+  locks.set(key, current);
+  await previous;
+  try {
+    return await operation();
+  } finally {
+    release();
+    if (locks.get(key) === current) locks.delete(key);
+  }
+}
 
 function isRatingStars(value: unknown): value is RatingStars {
   return (
@@ -134,6 +170,36 @@ export class RatingService {
     },
   ) {}
 
+  private async withReplay<T>(
+    readerUid: string,
+    bookId: string,
+    id: string | undefined,
+    change: RatingChange,
+    operation: () => Promise<T>,
+    pack: (result: T) => StoredRatingMutation["result"],
+    unpack: (result: StoredRatingMutation["result"]) => T,
+  ): Promise<T> {
+    if (!id) return operation();
+    const repository = this.repository;
+    const run = async (): Promise<T> => {
+      const previous = await repository.findMutation(readerUid, id);
+      if (previous) {
+        if (!matchesRatingMutation(previous, bookId, change)) {
+          throw new DuplicateRatingError("mutationId was already used for a different rating action.");
+        }
+        return unpack(previous.result);
+      }
+      const result = await operation();
+      if (!("setRating" in repository)) {
+        await repository.saveMutation(readerUid, id, {
+          readerUid, bookId, change, result: pack(result), createdAt: new Date().toISOString(),
+        });
+      }
+      return result;
+    };
+    return "setRating" in repository ? run() : serializeMutation(repository, JSON.stringify([readerUid, id]), run);
+  }
+
   async setRating(
     readerUid: string,
     bookId: string,
@@ -154,70 +220,81 @@ export class RatingService {
       );
     }
 
-    const book = await this.bookRepo.findById(bookId);
-    if (!book || book.status !== "approved" || !await this.visible(book.ownerId)) {
-      throw new NotFoundError("Book not found or not available.");
+    const id = mutationId(dto.mutationId);
+    if (id && dto.revision !== undefined && (!Number.isSafeInteger(dto.revision) || dto.revision < 1)) {
+      throw new ValidationError("A valid positive revision is required.", "revision");
     }
+    return this.withReplay(readerUid, bookId, id, {
+      kind: "set", stars, ...(dto.revision === undefined ? {} : { revision: dto.revision }),
+    }, async () => {
+      const book = await this.bookRepo.findById(bookId);
+      if (!book || book.status !== "approved" || !await this.visible(book.ownerId)) {
+        throw new NotFoundError("Book not found or not available.");
+      }
 
-    if ("setRating" in this.repository) {
-      const result = await this.repository.setRating(readerUid, bookId, stars, dto.revision);
-      if (result.kind === "duplicate") {
-        throw new DuplicateRatingError("A rating already exists for this book. Provide revision to update.");
+      if ("setRating" in this.repository) {
+        const result = await this.repository.setRating(readerUid, bookId, stars, dto.revision, id);
+        if (result.kind === "mutation_conflict") {
+          throw new DuplicateRatingError("mutationId was already used for a different rating action.");
+        }
+        if (result.kind === "duplicate") {
+          throw new DuplicateRatingError("A rating already exists for this book. Provide revision to update.");
+        }
+        if (result.kind === "conflict") {
+          throw new RevisionConflictError("The record changed. Reload it before retrying.", result.rating.revision, result.rating);
+        }
+        if (result.kind !== "saved") throw new Error("Unexpected rating mutation result.");
+        if (displayName?.trim()) this.readerDisplayNames.set(result.rating.id, displayName);
+        else this.readerDisplayNames.delete(result.rating.id);
+        return result.rating;
       }
-      if (result.kind === "conflict") {
-        throw new RevisionConflictError("The record changed. Reload it before retrying.", result.rating.revision, result.rating);
-      }
-      if (result.kind !== "saved") throw new Error("Unexpected rating mutation result.");
-      if (displayName?.trim()) this.readerDisplayNames.set(result.rating.id, displayName);
-      else this.readerDisplayNames.delete(result.rating.id);
+
+      const repository = this.repository;
+      return serializeBookMutation(repository, bookId, async () => {
+        const existing = await repository.findByReaderAndBook(readerUid, bookId);
+        if (existing && dto.revision === undefined) {
+          throw new DuplicateRatingError(
+            "A rating already exists for this book. Provide revision to update.",
+          );
+        }
+        if (existing && existing.revision !== dto.revision) {
+          throw new RevisionConflictError(
+            "The record changed. Reload it before retrying.",
+            existing.revision,
+            existing,
+          );
+        }
+
+        const now = new Date().toISOString();
+        const rating: Rating = existing
+          ? {
+              ...existing,
+              stars,
+              updatedAt: now,
+              revision: existing.revision + 1,
+            }
+          : {
+              id: `${readerUid}_${bookId}`,
+              readerUid,
+              bookId,
+              stars,
+              createdAt: now,
+              updatedAt: now,
+              revision: 1,
+            };
+
+        const savedRating = await repository.saveRating(rating);
+        if (displayName?.trim()) {
+          this.readerDisplayNames.set(savedRating.id, displayName);
+        } else {
+          this.readerDisplayNames.delete(savedRating.id);
+        }
+        await this.recalculateSummary(repository, bookId);
+        return savedRating;
+      });
+    }, rating => ({ kind: "saved", rating }), result => {
+      if (result.kind !== "saved") throw new Error("Invalid rating replay result.");
       return result.rating;
-    }
-
-    const repository = this.repository;
-    return serializeBookMutation(repository, bookId, async () => {
-      const existing = await repository.findByReaderAndBook(
-        readerUid,
-        bookId,
-      );
-      if (existing && dto.revision === undefined) {
-        throw new DuplicateRatingError(
-          "A rating already exists for this book. Provide revision to update.",
-        );
-      }
-      if (existing && existing.revision !== dto.revision) {
-        throw new RevisionConflictError(
-          "The record changed. Reload it before retrying.",
-          existing.revision,
-          existing,
-        );
-      }
-
-      const now = new Date().toISOString();
-      const rating: Rating = existing
-        ? {
-            ...existing,
-            stars,
-            updatedAt: now,
-            revision: existing.revision + 1,
-          }
-        : {
-            id: `${readerUid}_${bookId}`,
-            readerUid,
-            bookId,
-            stars,
-            createdAt: now,
-            updatedAt: now,
-            revision: 1,
-          };
-
-      const savedRating = await repository.saveRating(rating);
-      if (displayName?.trim()) {
-        this.readerDisplayNames.set(savedRating.id, displayName);
-      } else {
-        this.readerDisplayNames.delete(savedRating.id);
-      }
-      await this.recalculateSummary(repository, bookId);
-      return savedRating;
     });
   }
 
@@ -239,37 +316,46 @@ export class RatingService {
       );
     }
 
-    if ("removeRating" in this.repository) {
-      const result = await this.repository.removeRating(readerUid, bookId, dto.revision);
-      if (result.kind === "not_found") throw new NotFoundError("Rating not found.");
-      if (result.kind === "conflict") {
-        throw new RevisionConflictError("The record changed. Reload it before retrying.", result.rating.revision, result.rating);
-      }
-      if (result.kind !== "deleted") throw new Error("Unexpected rating mutation result.");
-      this.readerDisplayNames.delete(`${readerUid}_${bookId}`);
-      return true;
+    const id = mutationId(dto.mutationId);
+    if (id && (!Number.isSafeInteger(dto.revision) || dto.revision < 1)) {
+      throw new ValidationError("A valid positive revision is required.", "revision");
     }
-
-    const repository = this.repository;
-    return serializeBookMutation(repository, bookId, async () => {
-      const existing = await repository.findByReaderAndBook(
-        readerUid,
-        bookId,
-      );
-      if (!existing) {
-        throw new NotFoundError("Rating not found.");
-      }
-      if (existing.revision !== dto.revision) {
-        throw new RevisionConflictError(
-          "The record changed. Reload it before retrying.",
-          existing.revision,
-          existing,
-        );
+    return this.withReplay(readerUid, bookId, id, { kind: "delete", revision: dto.revision }, async () => {
+      if ("removeRating" in this.repository) {
+        const result = await this.repository.removeRating(readerUid, bookId, dto.revision, id);
+        if (result.kind === "mutation_conflict") {
+          throw new DuplicateRatingError("mutationId was already used for a different rating action.");
+        }
+        if (result.kind === "not_found") throw new NotFoundError("Rating not found.");
+        if (result.kind === "conflict") {
+          throw new RevisionConflictError("The record changed. Reload it before retrying.", result.rating.revision, result.rating);
+        }
+        if (result.kind !== "deleted") throw new Error("Unexpected rating mutation result.");
+        this.readerDisplayNames.delete(`${readerUid}_${bookId}`);
+        return true;
       }
 
-      await repository.deleteRating(readerUid, bookId);
-      this.readerDisplayNames.delete(existing.id);
-      await this.recalculateSummary(repository, bookId);
+      const repository = this.repository;
+      return serializeBookMutation(repository, bookId, async () => {
+        const existing = await repository.findByReaderAndBook(readerUid, bookId);
+        if (!existing) {
+          throw new NotFoundError("Rating not found.");
+        }
+        if (existing.revision !== dto.revision) {
+          throw new RevisionConflictError(
+            "The record changed. Reload it before retrying.",
+            existing.revision,
+            existing,
+          );
+        }
+
+        await repository.deleteRating(readerUid, bookId);
+        this.readerDisplayNames.delete(existing.id);
+        await this.recalculateSummary(repository, bookId);
+        return true;
+      });
+    }, () => ({ kind: "deleted" }), result => {
+      if (result.kind !== "deleted") throw new Error("Invalid rating replay result.");
       return true;
     });
   }

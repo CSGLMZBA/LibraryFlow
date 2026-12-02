@@ -154,14 +154,24 @@ Routes:
 
 | Method | Route | Body |
 |---|---|---|
-| PUT | `/books/:bookId/rating` | `{ stars, revision?: number }` |
-| DELETE | `/books/:bookId/rating` | `{ revision }` |
+| PUT | `/books/:bookId/rating` | `{ stars, revision?: number, mutationId?: string }` |
+| DELETE | `/books/:bookId/rating` | `{ revision, mutationId?: string }` |
 | GET | `/books/:bookId/ratings` | none |
 
 Invalid stars return `400 VALIDATION_ERROR`. A second create returns the
 existing rating with `409 DUPLICATE_RESOURCE`; update must be used instead.
 Average is rounded to two decimal places. Individual rating responses expose
 the reader display name only when that public field still exists.
+
+An optional version 4 UUID `mutationId` identifies a reader's rating request.
+The server records successful results atomically with the rating and summary.
+An identical retry returns the original result, including after later changes;
+reuse for a different book, action, stars or revision returns
+`409 DUPLICATE_RESOURCE`. Existing requests without IDs keep their previous
+behavior. Private replay records have no automatic expiry until the retention
+policy is decided. The offline client must retain its pending change across
+conflicts and show storage failures; further changes to the same reader/book
+are blocked until the pending change is synced or explicitly discarded.
 
 ## 5. Publisher Follows
 

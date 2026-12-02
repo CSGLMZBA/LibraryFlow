@@ -64,11 +64,12 @@ FIREBASE_PROJECT_ID=demo-libraryflow FIRESTORE_EMULATOR_HOST=127.0.0.1:8080 \
 The test rejects other project IDs and emulator addresses, and removes only
 its own generated documents. It is not a production verification.
 
-Favorite replay stores private, reader-scoped results in
-`favoriteMutations/{id}`. Rules must deny direct client access to that
-collection; the backend Admin SDK owns it. Replay records have no automatic
-expiry pending the retention decision. Restores and backups must include them
-alongside favorites so already-applied queued requests cannot be reapplied.
+Favorite and rating replay store private, reader-scoped results in
+`favoriteMutations/{id}` and `ratingMutations/{id}`. Rules must deny direct
+client access to both collections; the backend Admin SDK owns them. Replay
+records have no automatic expiry pending the retention decision. Restores and
+backups must include them alongside favorites, ratings and rating summaries
+so already-applied queued requests cannot be reapplied.
 
 The Sprint 1 names `CORS_ORIGIN` and `SUPABASE_BUCKET` are no longer read.
 Delete them from the dashboard to avoid confusion.

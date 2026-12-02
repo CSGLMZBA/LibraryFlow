@@ -146,6 +146,11 @@ integration checks below for current local baseline results.
   UI tests on 2026-12-02. They are not wired into the running favorites flow;
   S3-AC-002 remains pending. See
   [Orwell's session log](../agent-logs/orwell-s3-t03-favorite-queue.md).
+- **S3-T02 rating replay server:** on 2026-12-02, local service/route tests
+  and disposable Firestore emulator tests exercised reader-scoped replay,
+  concurrent IDs and replay after deletion. The client does not yet send the
+  IDs; this is partial local evidence, not offline or deployed acceptance.
+  See [Orwell's persistence log](../agent-logs/orwell-s3-t02-persistence.md).
 - **Dependency remediation:** on `chore/s3-dependency-remediation`, scoped
   overrides update the vulnerable gRPC, EPUB XML parser, and WebSocket driver
   dependencies. A clean `npm ci` and `npm audit --omit=dev` report 0 critical,

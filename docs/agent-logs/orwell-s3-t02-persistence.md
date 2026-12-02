@@ -90,3 +90,40 @@ The authentication timing follow-up is recorded in
 [orwell-s2-t01-login-retry.md](./orwell-s2-t01-login-retry.md); deployed
 verification remains outstanding. The full EPUB reader check, dependency
 review, human review, release demo and acceptance sign-off also remain.
+
+## Rating replay server follow-up (2026-12-02)
+
+Carlos approved an optional UUID replay contract and authorized Orwell's
+bounded S3-T02 server implementation. Existing rating PUT and DELETE routes
+accept optional `mutationId`; an identical successful request returns its
+original result, while reuse with a different book, action, stars or revision
+returns `409 DUPLICATE_RESOURCE`. Firestore atomically records successful
+results alongside the rating and summary in private `ratingMutations`; the
+in-memory implementation serializes IDs per repository. Requests without an
+ID preserve their previous behavior. No new route was added.
+
+Changed `packages/shared/src/types/rating.ts`,
+`apps/backend/src/repositories/rating-repository.ts`,
+`apps/backend/src/services/rating-service.ts`,
+`docs/testing/s3-ratings-backend.test.mjs`,
+`docs/testing/s3-reader-persistence.test.mjs`,
+`docs/testing/s3-reader-firestore-emulator.test.mjs`,
+`docs/specs/SPEC-003-CONTRACTS.md`, and
+`docs/deployment/SPRINT-2-DEPLOYMENT.md`. These changes are recorded in the
+work-in-progress commit containing this follow-up.
+
+On local Linux, Node.js v24.20.0, the authorized baseline passed with 324
+tests. Focused `node --import tsx --test docs/testing/s3-ratings-backend.test.mjs
+docs/testing/s3-reader-persistence.test.mjs` passed 13 tests, covering route
+compatibility, replay, reader isolation, conflicting IDs, storage rollback and
+corrupt replay records. A disposable `demo-libraryflow` Firestore emulator
+passed concurrent same-ID replay, replay after deletion and conflict checks.
+`npm run typecheck && npm run build && npm test` passed after implementation:
+20 Sprint 1, 235 Sprint 2 and 71 Sprint 3 tests, none failed, skipped,
+cancelled or TODO. The existing frontend bundle-size warning remains.
+
+This is server-only evidence. The rating client does not yet send IDs, retains
+neither conflicting changes nor reliable IndexedDB failure reporting, and
+S3-T06 integration is blocked until S3-T02 is Done. Production rules must
+deny direct access to both private replay collections, and backups/restores
+must preserve them with the relevant records. No live deployment was checked.

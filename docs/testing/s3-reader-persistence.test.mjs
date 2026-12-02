@@ -169,6 +169,39 @@ test("favorite mutation replay is private, atomic and does not undo later action
   await assert.rejects(first.addFavorite("reader", "book", addId), { name: "ReaderStoreError" });
 });
 
+test("rating mutation replay is private, atomic and returns the original success", async () => {
+  const { db, ratings } = await setup();
+  const first = ratings();
+  const second = ratings();
+  const createId = "e426c457-c996-460b-8de0-94c59aeb1001";
+  const updateId = "e426c457-c996-460b-8de0-94c59aeb1002";
+  const deleteId = "e426c457-c996-460b-8de0-94c59aeb1003";
+  const [created, replay] = await Promise.all([
+    first.setRating("reader", "book", { stars: 4, mutationId: createId }),
+    second.setRating("reader", "book", { stars: 4, mutationId: createId }),
+  ]);
+  assert.deepEqual(replay, created);
+  const updated = await second.setRating("reader", "book", { stars: 5, revision: 1, mutationId: updateId });
+  assert.equal(updated.revision, 2);
+  assert.deepEqual(await first.setRating("reader", "book", { stars: 4, mutationId: createId }), created);
+  await assert.rejects(first.setRating("reader", "book", { stars: 3, mutationId: createId }), { code: "DUPLICATE_RESOURCE" });
+  await assert.rejects(first.deleteRating("reader", "book", { revision: 2, mutationId: createId }), { code: "DUPLICATE_RESOURCE" });
+  assert.equal(await first.deleteRating("reader", "book", { revision: 2, mutationId: deleteId }), true);
+  assert.equal(await second.deleteRating("reader", "book", { revision: 2, mutationId: deleteId }), true);
+  assert.deepEqual(await second.setRating("reader", "book", { stars: 5, revision: 1, mutationId: updateId }), updated);
+  assert.equal((await first.getBookRatings("book")).summary.count, 0);
+  assert.equal((await second.setRating("other", "book", { stars: 4, mutationId: createId })).readerUid, "other");
+  await assert.rejects(first.setRating("reader", "book", { stars: 4, mutationId: "invalid" }), { code: "VALIDATION_ERROR" });
+  const failedId = "e426c457-c996-460b-8de0-94c59aeb1004";
+  db.failWrites("ratingMutations");
+  await assert.rejects(first.setRating("reader", "book", { stars: 3, mutationId: failedId }), { name: "ReaderStoreError" });
+  db.failWrites("");
+  assert.deepEqual((await first.getBookRatings("book")).ratings.map(rating => rating.readerUid), ["other"]);
+  const key = createHash("sha256").update(JSON.stringify(["reader", createId])).digest("hex");
+  db.put(`ratingMutations/${key}`, { readerUid: "other", bookId: "book" });
+  await assert.rejects(first.setRating("reader", "book", { stars: 4, mutationId: createId }), { name: "ReaderStoreError" });
+});
+
 test("durable ratings atomically maintain exact totals across instances and revisions", async () => {
   const { db, ratings } = await setup();
   const first = ratings();
