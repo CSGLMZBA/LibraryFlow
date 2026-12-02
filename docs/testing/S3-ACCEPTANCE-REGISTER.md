@@ -8,14 +8,14 @@ verification and release sign-off. Deferred rows are backlog, not passed.
 | ID | Scope | Required Evidence | Status |
 |---|---|---|---|
 | S3-AC-001 | Collections | Create, update, private ownership, empty state | Deferred (backlog) — Carlos approved 2026-12-01 |
-| S3-AC-002 | Favorites | Add/remove/list/private behavior | Pending |
+| S3-AC-002 | Favorites | Add/remove/list/private behavior | Pending — local backend, UI, and cross-role HTTP integration verified 2026-12-01; live deployed browser check and Carlos's review outstanding |
 | S3-AC-003 | Favorite notifications | Idempotent update notification | Deferred (backlog) |
-| S3-AC-004 | Ratings | One per reader, update/delete, average | Pending — local end-to-end integration verified 2026-12-01 |
-| S3-AC-012 | Sprint 2 cutover | Cloud mode verified live in a browser; test TODOs reconciled under S3-AC-016 | Pending — Carlos approved the live browser evidence 2026-12-01; S3-AC-016 reconciliation remains outstanding |
-| S3-AC-013 | Reader authorization | Anonymous and restricted accounts denied as applicable; another reader cannot modify private records | Pending — frontend evidence 2026-11-28; local backend guards verified 2026-11-30; local ratings end-to-end integration verified 2026-12-01; live integration and human review outstanding |
+| S3-AC-004 | Ratings | One per reader, update/delete, average | Pending — local backend, UI, and cross-role HTTP integration verified 2026-12-01 (E2E visibility fixture fixed); live deployed browser check and Carlos's review outstanding |
+| S3-AC-012 | Sprint 2 cutover | Cloud mode verified live in a browser; test TODOs reconciled under S3-AC-016 | Pending — Carlos approved live browser cloud-mode round trip 2026-12-01; S3-AC-016 reconciliation and Carlos's final disposition outstanding |
+| S3-AC-013 | Reader authorization | Anonymous and restricted accounts denied as applicable; another reader cannot modify private records | Pending — frontend evidence 2026-11-28; local backend guards 2026-11-30; local ratings E2E and cross-role HTTP E2E verified 2026-12-01; live deployed integration and human review outstanding |
 | S3-AC-014 | Storage and worker operations | Private storage checks, secret rotation and successful scheduled workflow, without exposing secrets | Passed — Carlos reviewed and approved 2026-12-01; limitations recorded below |
 | S3-AC-015 | Release and decisions | Account-deletion scope and retention decision, baseline checks, deployed demo and Carlos's sign-off | Pending |
-| S3-AC-016 | Acceptance reconciliation | Each previously reported TODO and outstanding Sprint 2 row has evidence or an owner-approved disposition; in-scope cases pass | Pending — partial owner-approved deferrals recorded 2026-12-01; in-scope TODO cases and remaining Sprint 2 dispositions still open |
+| S3-AC-016 | Acceptance reconciliation | Each previously reported TODO and outstanding Sprint 2 row has evidence or an owner-approved disposition; in-scope cases pass | Ready for review / Pending sign-off — partial owner-approved deferrals recorded 2026-12-01; all 11 Sprint 2 TODOs individually reconciled 2026-12-01 (0 TODOs remaining on `test/s3-t04-acceptance-reconciliation`); awaiting Carlos's disposition on `TC-S2-026` book offline queue, `ENABLE_BAN_API`, and Sprint 2 rows |
 | S3-AC-005 | Publisher follows | Follow/unfollow/list/update notification | Deferred (backlog) |
 | S3-AC-006 | Pricing | Valid/invalid USD price and ownership | Deferred (backlog) |
 | S3-AC-007 | Dummy purchases | Purchase record unlocks permitted rating behavior | Deferred (backlog) |
@@ -49,7 +49,7 @@ reader), and TC-S2-020/021 (pending/rejected applicants cannot upload).
 Cesar owns the acceptance execution and recording under S3-T04; Juan and Bryan
 must support implementation, provider integration, and any required fixes.
 The other outstanding Sprint 2 acceptance rows also need evidence or an
-owner-approved disposition. S3-AC-016 remains `Pending`.
+owner-approved disposition. S3-AC-016 remains pending final sign-off.
 
 ### S3-AC-014 initial partial evidence (2026-11-25)
 
@@ -84,14 +84,15 @@ integration checks below for current local baseline results.
 - **`npm run typecheck`:** Passed.
 - **`npm run build`:** Passed. Vite emitted the existing warning that the
   654.93 kB frontend chunk exceeds the 500 kB advisory threshold.
-- **`npm test`:** Failed in Sprint 3. Sprint 1 reported 20 passed, 0 failed;
-  Sprint 2 reported 219 passed, 0 failed, 11 TODO; Sprint 3 reported 43 passed,
-  12 failed. Eleven favorites UI cases fail with `React is not defined` because
-  the test runner does not use the frontend JSX configuration. The ratings
-  HTTP integration case fails with `VISIBILITY_UNAVAILABLE` because its test
-  does not initialize the account/public-visibility fixture. These are
-  unresolved integration/test blockers; no code fix was made during this
-  release check.
+- **`npm test`:** Failed in Sprint 3 on `03aef558` prior to merging `S3-T04`.
+  Sprint 1 reported 20 passed, 0 failed; Sprint 2 reported 219 passed, 0 failed,
+  11 TODO; Sprint 3 reported 43 passed, 12 failed. Eleven favorites UI cases
+  failed with `React is not defined` because the test runner did not use the
+  frontend JSX configuration. The ratings HTTP integration case failed with
+  `VISIBILITY_UNAVAILABLE` because its test did not initialize the
+  account/public-visibility fixture. Both issues were addressed on
+  `test/s3-t04-acceptance-reconciliation` and require re-verification on the
+  merged integration branch.
 - **Dependency audit:** `npm audit` reported 15 advisories (6 high, 9 moderate,
   0 critical). `npm audit --omit=dev` reported the same counts. This does not
   establish exploitability, but the high advisories require technical
@@ -358,3 +359,74 @@ evidence above). Not repeated.
 - **Reviewer:** Carlos Gabriel Martinez Bazaldua
 - **Disposition:** Live browser verification accepted by Carlos on 2026-12-01.
   Keep S3-AC-012 pending until S3-AC-016 reconciliation is complete.
+
+---
+
+### S3-AC-016 & Cross-Role Acceptance Evidence (2026-12-01 — Sentinel / S3-T04)
+
+> **State: `Ready for review`** — All 11 Sprint 2 `test.todo` cases have been individually reconciled (0 TODOs remaining in `npm test` on the reconciliation branch), Sprint 3 baseline test-runner/fixture defects on `develop` (`03aef55`) were identified and resolved on branch `test/s3-t04-acceptance-reconciliation`, and cross-role HTTP E2E verification passed locally. Final `Passed` status requires Carlos's disposition on the recorded exceptions/deferrals and live deployed verification of Sprint 3 favorites/ratings.
+
+- **Acceptance IDs:** `S3-AC-016`, `S3-AC-012`, `S3-AC-002`, `S3-AC-004`, `S3-AC-013`
+- **Owner / agent:** Cesar Cutberto Hortelano Jimenez / `Sentinel` (`S3-T04`)
+- **Contract / stories:** `SPEC-002-CONTRACTS.md` §§1–6; `SPEC-003-CONTRACTS.md` §§1, 3, 4, 7–10; `US-REA-008`, `US-REA-013`, `US-REA-016`, `US-MOD-004`, `US-MOD-005`, `US-MOD-007`
+- **Date:** 2026-12-01
+- **Environment:** Linux, Node.js v24.14.0, branch `test/s3-t04-acceptance-reconciliation` (branched from `develop` at `03aef55`), `fake-indexeddb`, in-memory domain repositories, and `accountFixture` (mocked Firebase Admin + transactional `FirestoreAuthStateStore`, real Express routers, real `createAuthGuard`, real `AccountSessionPolicy`, real `publicContentVisibility`).
+
+#### 1. Baseline defects observed on `develop` (`03aef55`) and fixed on QA branch
+
+| Defect | Root cause | Fix applied | Verification |
+|---|---|---|---|
+| `npm run test:sprint3` failed `s3-favorites-ui.test.mjs` (11 JSX tests) with `ReferenceError: React is not defined` (and missing `react-test-renderer` locally) | `package.json` `test:sprint3` invoked `node --import tsx --test` instead of `npx tsx --tsconfig apps/frontend/tsconfig.json --test` (`"jsx": "react-jsx"`), and `npm ci` had not installed `react-test-renderer` | Ran `npm ci`; updated `package.json` `test:sprint3` to pass `--tsconfig apps/frontend/tsconfig.json` | `s3-favorites-ui.test.mjs`: 18/18 passed |
+| `s3-ratings-ui.test.mjs` E2E test (`S3-T06 End-to-End Integration with S3-T02 Ratings Backend`, line 684) failed with `503 VISIBILITY_UNAVAILABLE` | After PR #45 (`S3-T05`) merged, `rating-controller.ts` checks `publicContentVisibility` via `FirestoreAuthStateStore`, and the E2E test did not initialize `accountFixture(t)` | Added `await accountFixture(t)` from `docs/testing/helpers/s3-auth-fixture.mjs` inside that test | `s3-ratings-ui.test.mjs`: 13/13 passed |
+
+#### 2. Per-TODO Reconciliation (`S3-AC-016` — 11 previously reported Sprint 2 TODOs)
+
+| TODO Test ID | Source File | Disposition | Exact Verification & Limitations |
+|---|---|---|---|
+| `TC-S2-011` | `s2-publisher-application.test.mjs` | **Implemented & Passed** (automated + live browser in `S3-AC-012`) | Verified `CloudPublisherApplicationService.approveApplication` commits decision, `approved` audit, `publisher_application_approved` notification, and `publisherRoleChanges` outbox, and sets `publisher` role claim (`roles` updated). *Note:* Firebase custom claim sync uses the Firestore outbox pattern rather than a single cross-system transaction (`SPEC-002` §2.3 note). Live browser flow verified by Harbor in `S3-AC-012` on `2026-12-01`. |
+| `TC-S2-013` | `s2-publisher-application.test.mjs` | **Implemented & Passed** (fake Firestore store) | Verified `db.failWritesTo('notifications')` throws `PublisherApplicationStoreError`, rolls back application to `pending`, leaves `publisherRoleChanges` empty, and executes zero role-provider calls; also verified non-cloud `createModerationRouter(..., false)` refuses approval with `503 FEATURE_UNAVAILABLE`. |
+| `TC-S2-014` | `s2-publisher-application.test.mjs` | **Implemented & Passed** (service + HTTP envelope) | Verified stale revision approval throws `ApplicationRevisionConflictError` without changing role or status, and verified `409 REVISION_CONFLICT` HTTP envelope with `data.serverRevision` and `data.serverValue`. |
+| `TC-S2-018` | `s2-publisher-application.test.mjs` | **Implemented & Passed** (service + real `bookRouter`) | Verified `rejectApplication` leaves applicant role as `reader`, and `POST /api/v1/books` with verified `reader` token via real `bookRouter` (`publisherGuard`) returns `403 FORBIDDEN`. |
+| `TC-S2-020`, `TC-S2-021` | `s2-publisher-application.test.mjs` | **Implemented & Passed** (service + real `bookRouter`) | Verified both a `pending` applicant (`TC-S2-020`) and a `rejected` applicant (`TC-S2-021`) receive `403 FORBIDDEN` on `POST /`, `POST /:bookId/file/upload-url`, and `POST /:bookId/file/complete` via real `bookRouter`. |
+| `TC-S2-022` | `s2-publisher-application.test.mjs` | **Implemented & Passed** (service + real `bookRouter`) | Verified `revokePublisher` restores role claim to `reader`, writes `publisher_revoked` notice/audit, and subsequent `POST /` and `POST /:bookId/file/upload-url` with updated `reader` claim return `403 FORBIDDEN`. *Limit:* in-flight JWTs remain valid until expiry/session revocation unless `accountSessionPolicy.revoke` is also triggered. |
+| `TC-S2-026` | `s2-security-session.test.mjs` | **Partial Pass + Scope Exception Requested** | Automated E2E replay test passes using `createCloudRatingService` + `ratingRepository` (`fake-indexeddb`) queuing an offline mutation (`OFFLINE_QUEUED`) and replaying via `syncPendingMutation` against real Express `createRatingRouter` (including `409 REVISION_CONFLICT` non-retry cleanup). **Honest gap for Carlos's disposition:** Sprint 2 books and applications do *not* implement a persistent IndexedDB offline mutation queue (books send `mutationId` for server-side idempotent replay and applications/books use read-only offline caches). Requesting Carlos's sign-off to keep Sprint 2 book offline mutation queuing deferred/out-of-scope for reduced Sprint 3. |
+| `TC-S2-036` | `s2-security-session.test.mjs` | **Implemented & Passed** (real `createBanRouter`) | Verified `POST /accounts/:uid/ban` with `endsAt` returns `200`, records `ban` and `ban_changed` notice, enforces `403 ACCOUNT_RESTRICTED` with reason/end time, and automatically expires after `endsAt`. *Limit:* `ENABLE_BAN_API` defaults to `false` unless enabled in Render. |
+| `TC-S2-037` | `s2-security-session.test.mjs` | **Implemented & Passed** (real `createBanRouter`) | Verified `POST /accounts/:uid/ban` with `permanent: true` persists restriction across simulated days until `POST /accounts/:uid/lift-ban` (`200`). |
+| `TC-S2-038` | `s2-security-session.test.mjs` | **Implemented & Passed** (real `createBanRouter`) | Verified anonymous caller receives `401 AUTH_REQUIRED`, `reader` and `publisher` callers receive `403 FORBIDDEN`, target remains unbanned, and `unauthorized_ban_attempt` audit records are persisted. |
+| `TC-S2-039` | `s2-security-session.test.mjs` | **Implemented & Passed** (real routers + `BookService`) | Verified banned callers receive `403 ACCOUNT_RESTRICTED` across `bookRouter` (`POST /:id/comments`, `POST /`), `favoriteRouter`, `ratingRouter`, and `publisherApplicationRouter`, and verified `BookService` with `accountSessionPolicy.isPublicContentVisible` hides a banned publisher's approved books from catalog and detail queries. |
+
+#### 3. Outstanding Sprint 2 Acceptance Rows — Dispositions for Carlos (`S3-AC-016`)
+
+| Sprint 2 Row | Current Status | Automated / Live Evidence Available | Remaining Item for Carlos's Sign-Off |
+|---|---|---|---|
+| `S2-AC-001` – `S2-AC-004` | Automated + Live Cutover Verified | `s2-publisher-application.test.mjs`, `s2-cloud-publisher-application.test.mjs`, `s2-t04-ui-contract.test.mjs`, `s2-t05-offline-cache.test.mjs`, plus live browser round trip in `S3-AC-012` (`2026-12-01`) | Confirm `S3-AC-012` + `S3-AC-016` review; scheduled app expiry worker stays `enabled: false` unless turned on in Render (`S3-AC-014`). |
+| `S2-AC-005` | Partial (Offline Queue Exception) | `s2-revisions-conflicts.test.mjs`, `s2-cloud-content.test.mjs`, `s2-cloud-offline.test.mjs`, plus live cross-session book persistence in `S3-AC-012` | Approve deferral of IndexedDB offline *write* queue for Sprint 2 books (`TC-S2-026` note above). |
+| `S2-AC-006`, `S2-AC-007`, `S2-AC-010` | Operations Verified | `s2-storage-deployment.test.mjs`, `npm run deploy:check` (7/7), `npm run storage:verify` (7/7), scheduled worker run #11, live browser upload/download (`S3-AC-012`, `S3-AC-014`) | Carlos's review & sign-off; backup/restore drill deferred per `SPRINT-003.md`. |
+| `S2-AC-008` | Automated Verified (Flag/Deferral Note) | `s2-ban-routes.test.mjs`, `s2-security-session.test.mjs` (`TC-S2-036`–`043`), `s3-reader-authorization.test.mjs` | Proactive ban notifications and full moderation UI remain deferred per `SPRINT-003.md` / `S3-AC-008`; confirm `ENABLE_BAN_API` rollout decision. |
+| `S2-AC-009` | Automated + Emulator Browser Verified | `s2-account-policy.test.mjs`, `s2-account-routes.test.mjs`, `s2-auth-lifecycle.test.mjs`, `s2-auth-routes.test.mjs`, `s2-auth-browser.py` | Permanent `account-data` deletion implementation deferred per Carlos's `2026-11-25` decision (`SPRINT-003.md`). |
+
+#### 4. Cross-Role Sprint 3 E2E Verification (`S3-AC-002`, `S3-AC-004`, `S3-AC-013`)
+
+- **Artifact:** `docs/testing/s3-cross-role-acceptance.test.mjs`
+- **Scenarios verified over real HTTP + Express (`createFavoriteRouter`, `createRatingRouter`, `accountFixture`):**
+  - Reader `alice` adds/lists favorites idempotently (`alice_<bookId>`); reader `bob`'s list stays isolated (`[]`).
+  - Pending books return `404 NOT_FOUND` on favorite/rating attempts.
+  - `publisher`, `moderator` (`403 FORBIDDEN`), `anonymous` (`401 AUTH_REQUIRED`), and `banned` (`403 ACCOUNT_RESTRICTED`) callers are rejected on reader-only routes without changing state.
+  - Multi-reader rating summary rounding (`5 + 2 -> 3.50`, after `bob` deletes -> `1` rating, `5.00`) and reader isolation.
+  - Banning the `publisher` hides their approved book from `alice`'s favorites list and public ratings (`404 NOT_FOUND`) without deleting stored records.
+
+#### 5. Exact Verification Commands Observed (2026-12-01)
+
+| Command | Result |
+|---|---|
+| `npm run typecheck` | Exit 0 (`@library-flow/shared`, `@library-flow/backend`, `@library-flow/frontend`) |
+| `npm run build` | Exit 0 (`vite build` 204 modules; existing >500 kB chunk warning) |
+| `npm run test:sprint1` | **20 passed, 0 failed, 0 skipped, 0 TODO** |
+| `npm run test:sprint2` | **230 passed, 0 failed, 0 skipped, 0 TODO** |
+| `npm run test:sprint3` | **56 passed, 0 failed, 0 skipped, 0 TODO** |
+| `npm test` (total) | **306 passed, 0 failed, 0 skipped, 0 TODO** |
+
+- **Remaining before `S3-AC-002`, `S3-AC-004`, `S3-AC-012`, `S3-AC-013`, `S3-AC-016` can be marked `Passed`:**
+  1. Carlos's review and explicit disposition on `S3-AC-016` (notably `TC-S2-026` book offline mutation queue deferral and Sprint 2 rows).
+  2. Live deployed browser verification on Netlify/Render (`VITE_CONTENT_MODE=cloud`) for Sprint 3 favorites (`S3-AC-002`) and ratings (`S3-AC-004`) with real Firebase tokens (`S3-AC-013`), plus Carlos's final `S3-AC-015` demo and sign-off.
+- **Reviewer:** Sentinel (`Cesar Cutberto Hortelano Jimenez`) — awaiting Carlos Gabriel Martinez Bazaldua's review.

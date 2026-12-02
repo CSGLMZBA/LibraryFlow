@@ -28,6 +28,12 @@ import { parseRegistration } from '../../apps/backend/src/schemas/auth-schema.ts
 import { createAuthGuard } from '../../apps/backend/src/middleware/auth-guard.ts';
 import { createModerationRouter } from '../../apps/backend/src/routes/moderation-routes.ts';
 import { createPublisherApplicationRouter } from '../../apps/backend/src/routes/publisher-application-routes.ts';
+import {
+  CloudPublisherApplicationService,
+  PublisherApplicationStoreError,
+} from '../../apps/backend/src/services/cloud-publisher-application-service.ts';
+import { ApplicationRevisionConflictError } from '../../apps/backend/src/repositories/publisher-application-repository.ts';
+import { accountFixture } from './helpers/s3-auth-fixture.mjs';
 
 function fakeResponse() {
   return {
@@ -734,9 +740,321 @@ describe('S2-AC-004: Upload Authorization', () => {
   });
 });
 
-test.todo('TC-S2-011: approval atomically records the decision and role grant');
-test.todo('TC-S2-013: notification failure rolls back approval and role grant');
-test.todo('TC-S2-014: approval with stale revision is rejected');
-test.todo('TC-S2-018: rejected applicant retains their real reader role');
-test.todo('TC-S2-020 and TC-S2-021: pending and rejected applicants cannot call upload APIs');
-test.todo('TC-S2-022: revoked publisher loses actual upload privileges');
+function createCloudTestStore() {
+  let records = new Map();
+  let sequence = 0;
+  let running = Promise.resolve();
+  let failCollection = '';
+  const snap = (ref, source) => {
+    const data = source.get(ref.path);
+    return { id: ref.id, exists: data !== undefined, data: () => structuredClone(data) };
+  };
+  const query = (collection, field, value, source) => ({
+    docs: [...source]
+      .filter(([path, data]) => path.startsWith(`${collection}/`) && data[field] === value)
+      .map(([path]) => snap({ path, id: path.slice(collection.length + 1) }, source)),
+  });
+  return {
+    failWritesTo(name) { failCollection = name; },
+    values(collection) {
+      return [...records]
+        .filter(([path]) => path.startsWith(`${collection}/`))
+        .map(([, data]) => structuredClone(data));
+    },
+    collection(name) {
+      return {
+        doc(id = `doc-${++sequence}`) {
+          const path = `${name}/${id}`;
+          return { id, path, async get() { return snap({ id, path }, records); } };
+        },
+        where(field, op, value) {
+          assert.equal(op, '==');
+          return { collection: name, field, value, async get() { return query(name, field, value, records); } };
+        },
+      };
+    },
+    runTransaction(operation) {
+      const task = running.then(async () => {
+        const staged = structuredClone(records);
+        const tx = {
+          async get(ref) {
+            return ref.path ? snap(ref, staged) : query(ref.collection, ref.field, ref.value, staged);
+          },
+          set(ref, data) {
+            if (ref.path.startsWith(`${failCollection}/`)) throw new Error('storage write failed');
+            staged.set(ref.path, structuredClone(data));
+          },
+          create(ref, data) {
+            if (ref.path.startsWith(`${failCollection}/`)) throw new Error('storage write failed');
+            assert.equal(staged.has(ref.path), false);
+            staged.set(ref.path, structuredClone(data));
+          },
+        };
+        const result = await operation(tx);
+        records = staged;
+        return result;
+      });
+      running = task.then(() => undefined, () => undefined);
+      return task;
+    },
+  };
+}
+
+function createFakeRoleAdmin(initial = {}) {
+  const roles = new Map(Object.entries(initial));
+  const calls = [];
+  return {
+    roles,
+    calls,
+    async getRole(uid) {
+      return roles.get(uid) ?? null;
+    },
+    async setRole(uid, role, allowed) {
+      calls.push([uid, role]);
+      if (!allowed.includes(roles.get(uid))) throw new Error('INVALID_STATE');
+      roles.set(uid, role);
+    },
+  };
+}
+
+function dispatchRouter(router, method, url, token, body) {
+  return new Promise((resolve, reject) => {
+    const response = fakeResponse();
+    response.json = function (data) { this.body = data; resolve(this); return this; };
+    router.handle(
+      { method, url, body, headers: token ? { authorization: `Bearer ${token}` } : {} },
+      response,
+      (error) => reject(error ?? new Error('Route not handled')),
+    );
+  });
+}
+
+const reconciliationDto = {
+  publisherName: 'Sentinel Press',
+  legalRepresentativeName: 'Cesar Cutberto Hortelano Jimenez',
+  independentPublisher: true,
+  publisherEmail: 'sentinel@example.com',
+  website: 'https://sentinel.example.com',
+};
+
+describe('S3-AC-016: Reconciled Publisher Application Acceptance Cases', () => {
+  test('TC-S2-011: approval atomically records the decision and role grant', async () => {
+    const db = createCloudTestStore();
+    const roles = createFakeRoleAdmin({ alice: 'reader' });
+    const service = new CloudPublisherApplicationService(() => db, () => Date.parse('2026-12-01T12:00:00Z'), roles);
+
+    const submitted = await service.submitApplication('alice', reconciliationDto);
+    const approved = await service.approveApplication(submitted.id, 'moderator-1', 1);
+
+    assert.equal(approved.status, 'approved');
+    assert.equal(approved.revision, 2);
+    assert.equal(approved.reviewerUid, 'moderator-1');
+    assert.equal(roles.roles.get('alice'), 'publisher');
+    assert.equal(db.values('publisherRoleChanges')[0]?.status, 'completed');
+    assert.equal(db.values('publisherApplicationAudit').filter((a) => a.action === 'approved').length, 1);
+    assert.equal(db.values('notifications').filter((n) => n.type === 'publisher_application_approved').length, 1);
+  });
+
+  test('TC-S2-013: notification failure rolls back approval and role grant', async () => {
+    const db = createCloudTestStore();
+    const roles = createFakeRoleAdmin({ alice: 'reader' });
+    const service = new CloudPublisherApplicationService(() => db, () => Date.parse('2026-12-01T12:00:00Z'), roles);
+
+    const submitted = await service.submitApplication('alice', reconciliationDto);
+    db.failWritesTo('notifications');
+
+    await assert.rejects(
+      () => service.approveApplication(submitted.id, 'moderator-1', 1),
+      PublisherApplicationStoreError,
+    );
+
+    assert.equal(roles.roles.get('alice'), 'reader');
+    assert.equal(roles.calls.length, 0);
+    assert.equal(db.values('publisherRoleChanges').length, 0);
+    assert.equal((await service.getMyApplications('alice'))[0]?.status, 'pending');
+
+    // When cloud publisher applications are disabled, moderation router refuses role-granting approval.
+    const disabledRouter = createModerationRouter(
+      createAuthGuard(async () => ({ uid: 'moderator-1', role: 'moderator' }), 'moderator'),
+      false,
+    );
+    const blocked = await dispatchRouter(
+      disabledRouter,
+      'POST',
+      `/publisher-applications/${submitted.id}/approve`,
+      'mod-token',
+      { revision: 1 },
+    );
+    assert.equal(blocked.statusCode, 503);
+    assert.equal(blocked.body.error.code, 'FEATURE_UNAVAILABLE');
+  });
+
+  test('TC-S2-014: approval with stale revision is rejected', async () => {
+    const db = createCloudTestStore();
+    const roles = createFakeRoleAdmin({ alice: 'reader' });
+    const service = new CloudPublisherApplicationService(() => db, () => Date.parse('2026-12-01T12:00:00Z'), roles);
+
+    const submitted = await service.submitApplication('alice', reconciliationDto);
+
+    await assert.rejects(
+      () => service.approveApplication(submitted.id, 'moderator-1', 2),
+      (error) => {
+        assert.ok(error instanceof ApplicationRevisionConflictError);
+        assert.equal(error.application.id, submitted.id);
+        assert.equal(error.application.revision, 1);
+        return true;
+      },
+    );
+    assert.equal(roles.roles.get('alice'), 'reader');
+    assert.equal((await service.getMyApplications('alice'))[0]?.status, 'pending');
+
+    // Verify HTTP 409 REVISION_CONFLICT envelope on stale application revision.
+    const httpApplication = await publisherApplicationService.submitApplication('alice-http', reconciliationDto);
+    const modRouter = createModerationRouter(
+      createAuthGuard(async () => ({ uid: 'moderator-http', role: 'moderator' }), 'moderator'),
+      true,
+    );
+    const staleApproval = await dispatchRouter(
+      modRouter,
+      'POST',
+      `/publisher-applications/${httpApplication.id}/approve`,
+      'mod-token',
+      { revision: 99 },
+    );
+    assert.equal(staleApproval.statusCode, 409);
+    assert.equal(staleApproval.body.error.code, 'REVISION_CONFLICT');
+    assert.equal(staleApproval.body.data.serverRevision, 1);
+    assert.deepEqual(staleApproval.body.data.serverValue, httpApplication);
+    assert.deepEqual(await publisherApplicationRepository.findById(httpApplication.id), httpApplication);
+  });
+
+  test('TC-S2-018: rejected applicant retains their real reader role', async (t) => {
+    await accountFixture(t);
+    const { bookRouter } = await import('../../apps/backend/src/routes/book-routes.ts');
+    const db = createCloudTestStore();
+    const roles = createFakeRoleAdmin({ alice: 'reader' });
+    const service = new CloudPublisherApplicationService(() => db, () => Date.parse('2026-12-01T12:00:00Z'), roles);
+
+    const submitted = await service.submitApplication('alice', reconciliationDto);
+    const rejected = await service.rejectApplication(submitted.id, 'moderator', 'Incomplete verification.', 1);
+
+    assert.equal(rejected.status, 'rejected');
+    assert.equal(await roles.getRole('alice'), 'reader');
+
+    const uploadAttempt = await dispatchRouter(bookRouter, 'POST', '/', 'alice', {
+      title: 'Unauthorized Book',
+      author: 'Alice',
+      description: 'Should be forbidden for rejected applicant.',
+      fileType: 'pdf',
+      fileSizeBytes: 1024,
+      categoryIds: [],
+      genreIds: [],
+    });
+    assert.equal(uploadAttempt.statusCode, 403);
+    assert.equal(uploadAttempt.body.error.code, 'FORBIDDEN');
+  });
+
+  test('TC-S2-020 and TC-S2-021: pending and rejected applicants cannot call upload APIs', async (t) => {
+    await accountFixture(t);
+    const { bookRouter } = await import('../../apps/backend/src/routes/book-routes.ts');
+    const db = createCloudTestStore();
+    const roles = createFakeRoleAdmin({ alice: 'reader', bob: 'reader' });
+    const service = new CloudPublisherApplicationService(() => db, () => Date.parse('2026-12-01T12:00:00Z'), roles);
+
+    // TC-S2-020: alice has a pending application.
+    await service.submitApplication('alice', reconciliationDto);
+    // TC-S2-021: bob has a rejected application.
+    const bobApp = await service.submitApplication('bob', reconciliationDto);
+    await service.rejectApplication(bobApp.id, 'moderator', 'Insufficient identity.', 1);
+
+    for (const token of ['alice', 'bob']) {
+      const createRes = await dispatchRouter(bookRouter, 'POST', '/', token, {
+        title: 'Blocked Book',
+        author: 'Applicant',
+        description: 'Blocked upload attempt.',
+        fileType: 'pdf',
+        fileSizeBytes: 1024,
+        categoryIds: [],
+        genreIds: [],
+      });
+      assert.equal(createRes.statusCode, 403);
+      assert.equal(createRes.body.error.code, 'FORBIDDEN');
+
+      const uploadUrlRes = await dispatchRouter(bookRouter, 'POST', '/book-1/file/upload-url', token, {
+        fileName: 'blocked.pdf',
+        fileType: 'pdf',
+        fileSizeBytes: 1024,
+        revision: 1,
+      });
+      assert.equal(uploadUrlRes.statusCode, 403);
+      assert.equal(uploadUrlRes.body.error.code, 'FORBIDDEN');
+
+      const completeRes = await dispatchRouter(bookRouter, 'POST', '/book-1/file/complete', token, {
+        objectPath: 'books/book-1/1/blocked.pdf',
+        revision: 1,
+      });
+      assert.equal(completeRes.statusCode, 403);
+      assert.equal(completeRes.body.error.code, 'FORBIDDEN');
+    }
+  });
+
+  test('TC-S2-022: revoked publisher loses actual upload privileges', async (t) => {
+    await accountFixture(t);
+    const { getAuth } = await import('firebase-admin/auth');
+    const { bookRouter } = await import('../../apps/backend/src/routes/book-routes.ts');
+    const db = createCloudTestStore();
+    const roles = createFakeRoleAdmin({ alice: 'reader' });
+    const service = new CloudPublisherApplicationService(() => db, () => Date.parse('2026-12-01T12:00:00Z'), roles);
+
+    const submitted = await service.submitApplication('alice', reconciliationDto);
+    await service.approveApplication(submitted.id, 'moderator', 1);
+    assert.equal(await roles.getRole('alice'), 'publisher');
+
+    // Keep provider claims connected to the role map before exercising protected routes.
+    const auth = getAuth();
+    const baseGetUser = auth.getUser.bind(auth);
+    t.mock.method(auth, 'getUser', async (uid) => {
+      const user = await baseGetUser(uid);
+      if (uid === 'alice') {
+        return { ...user, customClaims: { role: roles.roles.get('alice') } };
+      }
+      return user;
+    });
+
+    const beforeRevocation = await dispatchRouter(bookRouter, 'POST', '/', 'alice', {
+      title: 'S3 Revocation Probe',
+      author: 'Alice',
+      description: 'Publisher access before revocation.',
+      fileType: 'pdf',
+      fileSizeBytes: 1024,
+      categoryIds: [],
+      genreIds: [],
+    });
+    assert.equal(beforeRevocation.statusCode, 201);
+
+    await service.revokePublisher('alice', 'moderator', 'Repeated policy violation.');
+    assert.equal(await roles.getRole('alice'), 'reader');
+    assert.equal(db.values('notifications').filter((n) => n.type === 'publisher_revoked').length, 1);
+
+    const createRes = await dispatchRouter(bookRouter, 'POST', '/', 'alice', {
+      title: 'Revoked Upload',
+      author: 'Alice',
+      description: 'Must be blocked after revocation.',
+      fileType: 'pdf',
+      fileSizeBytes: 1024,
+      categoryIds: [],
+      genreIds: [],
+    });
+    assert.equal(createRes.statusCode, 403);
+    assert.equal(createRes.body.error.code, 'FORBIDDEN');
+
+    const uploadUrlRes = await dispatchRouter(bookRouter, 'POST', '/book-1/file/upload-url', 'alice', {
+      fileName: 'revoked.pdf',
+      fileType: 'pdf',
+      fileSizeBytes: 1024,
+      revision: 1,
+    });
+    assert.equal(uploadUrlRes.statusCode, 403);
+    assert.equal(uploadUrlRes.body.error.code, 'FORBIDDEN');
+  });
+});

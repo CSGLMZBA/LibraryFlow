@@ -65,7 +65,7 @@ live credentials may require Carlos's help.
 ### S3-T01 progress
 
 - **Owner:** Carlos Gabriel Martinez Bazaldua; **date:** 2026-12-01.
-- **Status:** In progress; final release sign-off is blocked.
+- **Status:** In progress; final release sign-off (`S3-AC-015`) is blocked.
 - **Integration branch:** `chore/s3-deployment-worker-security` was
   fast-forwarded locally to `origin/develop` (`03aef558`) to include the
   Sprint 3 feature integration. No push or deployment was performed.
@@ -75,26 +75,41 @@ live credentials may require Carlos's help.
   pending S3-AC-016); approved and recorded the collections and other
   reduced-scope deferrals; ran local typecheck and production build; ran the
   full acceptance suite and dependency audit.
-- **Local verification:** `npm run typecheck` and `npm run build` passed.
-  `npm test` fails in Sprint 3: 43 passed, 12 failed (11 favorites UI runner
-  failures and one ratings integration fixture failure); Sprint 2 still has
-  11 TODO cases. `npm audit` reported 15 advisories, including 6 high and no
-  critical. Detailed results are in the S3-AC-015 section of the acceptance
-  register.
+- **Local verification on `develop` (`03aef558`):** `npm run typecheck` and
+  `npm run build` passed. `npm test` failed in Sprint 3: 43 passed, 12 failed
+  (11 favorites UI runner failures and one ratings integration fixture failure);
+  Sprint 2 still had 11 TODO cases prior to `S3-T04` reconciliation.
+  `npm audit` reported 15 advisories, including 6 high and no critical.
+  Detailed results are in the S3-AC-015 section of the acceptance register.
 - **Owner decisions:** retain the Harbor test publisher account and
   "Guia de SCRUM" book in production for now; revisit cleanup before a later
   release/deployment review. For audit data, retain only the minimum metadata
   needed for security/accountability, set no fixed duration, and do not
   automatically purge until legal obligations are reviewed.
 - **S3-T04 handoff:** Carlos-approved partial deferrals are recorded under
-  S3-AC-016. The five in-scope publisher-approval TODO cases and remaining
-  Sprint 2 acceptance dispositions still need Cesar's execution and recording;
-  S3-AC-016 remains pending.
-- **Remaining:** resolve/triage the Sprint 3 test blockers and high dependency
-  advisories with the feature/security owners; complete S3-T04's TODO and
-  acceptance reconciliation; then rerun final baseline checks and decide
-  S3-AC-015 sign-off. S3-AC-015 is not approved by this partial integration
-  pass.
+  S3-AC-016. Remaining in-scope publisher-approval TODO dispositions, live
+  deployed browser verification for Sprint 3 favorites/ratings, and final
+  `S3-AC-015` sign-off depend on merging/reconciling `S3-T04` and re-verifying
+  on `develop`.
+- **Remaining:** merge/reconcile `test/s3-t04-acceptance-reconciliation` and
+  verify that the `test:sprint3` (`--tsconfig apps/frontend/tsconfig.json`)
+  and `s3-ratings-ui.test.mjs` (`accountFixture(t)`) fixes resolve the 12
+  Sprint 3 test failures on `develop`; triage the 6 high `npm audit`
+  advisories; complete live browser checks and `S3-AC-016` dispositions; then
+  rerun final baseline checks and decide `S3-AC-015` sign-off.
+
+### S3-T04 progress
+
+- **Owner:** Cesar Cutberto Hortelano Jimenez; **agent:** Sentinel; **date:** 2026-12-01.
+- **Status:** `Ready for review` (awaiting live deployed browser verification for Sprint 3 favorites/ratings and Carlos's disposition/sign-off).
+- **Branch:** `test/s3-t04-acceptance-reconciliation`.
+- **Dependencies/contracts:** S3-T02, S3-T03, S3-T05, S3-T06, S3-T07 (merged on `develop` at `03aef55`); `SPEC-002-CONTRACTS.md` §§1–6, `SPEC-003-CONTRACTS.md` §§1, 3, 4, 7–10.
+- **Work performed:**
+  - Identified and fixed two Sprint 3 baseline defects on `develop`: added `--tsconfig apps/frontend/tsconfig.json` to `package.json` `test:sprint3` (resolving JSX `React is not defined` in `s3-favorites-ui.test.mjs`) and added `accountFixture(t)` to the E2E integration test in `s3-ratings-ui.test.mjs` (resolving `503 VISIBILITY_UNAVAILABLE` after `S3-T05` merged).
+  - Individually reconciled all 11 Sprint 2 `test.todo` cases (`TC-S2-011`, `013`, `014`, `018`, `020/021`, `022` in `s2-publisher-application.test.mjs`; `TC-S2-026`, `036`, `037`, `038`, `039` in `s2-security-session.test.mjs`) and recorded per-TODO dispositions (including the Sprint 2 book offline-write-queue exception request for `TC-S2-026`).
+  - Added `docs/testing/s3-cross-role-acceptance.test.mjs` verifying Sprint 3 favorites, ratings, privacy, summary math, and cross-role isolation over real HTTP + Express.
+- **Verification:** `npm run typecheck` (exit 0), `npm run build` (exit 0), `npm test` (**306 passed, 0 failed, 0 skipped, 0 TODO**: Sprint 1 20/20, Sprint 2 230/230, Sprint 3 56/56).
+- **Evidence & log:** [S3-ACCEPTANCE-REGISTER.md](../testing/S3-ACCEPTANCE-REGISTER.md) (`S3-AC-016` & cross-role section), [S2-ACCEPTANCE-REGISTER.md](../testing/S2-ACCEPTANCE-REGISTER.md), and [sentinel-s3-t04-reconciliation.md](../agent-logs/sentinel-s3-t04-reconciliation.md).
 
 ### S3-T05 progress
 
@@ -130,7 +145,7 @@ live credentials may require Carlos's help.
   [Deletion worker #11](https://github.com/CSGLMZBA/LibraryFlow/actions/runs/46204424118)
   succeeded; `npm run deploy:check` passed 7/7; `npm run storage:verify`
   passed 7/7. Evidence is in S3-ACCEPTANCE-REGISTER.md (S3-AC-014).
-- - **Done: live browser cloud-mode round trip** (Harbor, 2026-12-01):
+- **Done: live browser cloud-mode round trip** (Harbor, 2026-12-01):
   registration, publisher approval, signed upload, book moderation and signed
   download passed on the deployed site. Publisher approval first failed
   until Carlos enabled `ENABLE_CLOUD_PUBLISHER_APPLICATIONS` on Render.
