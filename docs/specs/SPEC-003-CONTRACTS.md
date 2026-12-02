@@ -111,6 +111,8 @@ The client persists queued favorite changes per reader, displays them as
 unsent, and replays them in order only after that same reader reconnects.
 Logging out retains the queue for that reader's next verified session; another
 reader must not see or replay it. Cached data and pending changes are distinct.
+Favorite queue entries use `baseRevision: null` because favorites have no
+revision, and their payload records the action and minimal book display data.
 
 ## 4. Ratings
 

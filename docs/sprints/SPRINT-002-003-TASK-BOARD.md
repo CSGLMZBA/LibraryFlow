@@ -43,7 +43,8 @@ verification has run and its acceptance evidence is recorded.
 - **Owner:** Bryan Alessandro Peralta Gutierrez; Carlos authorized Orwell's
   bounded handoff on 2026-12-02.
 - **Status:** In progress; deployed verification and human review remain.
-- **Branch:** `chore/s3-dependency-remediation`; follow-up changes uncommitted.
+- **Branch:** `chore/s3-dependency-remediation`; work-in-progress follow-up
+  committed as `0ea3fbc`.
 - **Contract/stories:** SPEC-002-CONTRACTS §§1, 6, 10.1; US-REA-010,
   US-REA-019 and US-REA-020. **Acceptance:** S2-AC-009, S3-AC-013.
 - **Dependency:** existing Sprint 1 auth. Baseline, focused tests and emulator
@@ -117,8 +118,8 @@ live credentials may require Carlos's help.
 - **Owner:** Juan Carlos Zuniga Alfaro; **handoff:** Carlos authorized Orwell
   to continue the persistence work on his branch on 2026-12-02.
 - **Status:** In progress; deployed verification and owner review remain.
-- **Branch:** `chore/s3-dependency-remediation`; initial work-in-progress
-  commit `95f8328`. The follow-up changes are not yet committed.
+- **Branch:** `chore/s3-dependency-remediation`; work-in-progress commits
+  `95f8328` and `0ea3fbc`.
 - **Contract/stories:** SPEC-003-CONTRACTS §§1, 3, 4, 8–9; US-REA-008 and
   US-REA-016. **Acceptance:** S3-AC-002, S3-AC-004.
 - **Verification:** local baseline and follow-up checks, including Firestore
@@ -132,6 +133,21 @@ live credentials may require Carlos's help.
   delegated the S3-T03 offline UI to Orwell. Server replay is in progress;
   the client queue remains blocked until S3-T02 is complete. Unsent changes
   are to remain scoped to the same reader across logout.
+
+### S3-T03 contract-only follow-up
+
+- **Owner:** Karlo Silvestre de la Cruz Flores; Carlos authorized Orwell's
+  contract-only handoff on 2026-12-02.
+- **Status:** Blocked from integration and Done until S3-T02 is complete.
+- **Branch:** `chore/s3-dependency-remediation`; contract-only follow-up is
+  recorded in the work-in-progress commit containing this entry.
+- **Contract/story:** SPEC-003-CONTRACTS §§1, 3, 8–9; US-REA-008.
+  **Acceptance:** S3-AC-002.
+- **Scope:** isolated reader-scoped queue, ordered replay with a simulated
+  transport, and an unsent-changes notice. These are not wired into the
+  existing favorites flow.
+- **Verification and remaining work:** see
+  [Orwell's session log](../agent-logs/orwell-s3-t03-favorite-queue.md).
 
 ### S3-T04 progress
 

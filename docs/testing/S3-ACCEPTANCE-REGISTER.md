@@ -141,6 +141,11 @@ integration checks below for current local baseline results.
   fails explicitly and does not change the rating; the full local suite passed
   314 tests. See [the session log](../agent-logs/orwell-s3-t02-persistence.md).
   This is partial local evidence, not deployed acceptance or owner sign-off.
+- **S3-T03 contract-only preparation:** an isolated reader-scoped queue,
+  ordered simulated replay and unsent notice passed local fake-IndexedDB and
+  UI tests on 2026-12-02. They are not wired into the running favorites flow;
+  S3-AC-002 remains pending. See
+  [Orwell's session log](../agent-logs/orwell-s3-t03-favorite-queue.md).
 - **Dependency remediation:** on `chore/s3-dependency-remediation`, scoped
   overrides update the vulnerable gRPC, EPUB XML parser, and WebSocket driver
   dependencies. A clean `npm ci` and `npm audit --omit=dev` report 0 critical,
