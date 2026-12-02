@@ -1007,11 +1007,7 @@ describe('S3-AC-016: Reconciled Publisher Application Acceptance Cases', () => {
     await service.approveApplication(submitted.id, 'moderator', 1);
     assert.equal(await roles.getRole('alice'), 'publisher');
 
-    await service.revokePublisher('alice', 'moderator', 'Repeated policy violation.');
-    assert.equal(await roles.getRole('alice'), 'reader');
-    assert.equal(db.values('notifications').filter((n) => n.type === 'publisher_revoked').length, 1);
-
-    // Reflect the updated Firebase custom claim returned by Auth Admin after revocation.
+    // Keep provider claims connected to the role map before exercising protected routes.
     const auth = getAuth();
     const baseGetUser = auth.getUser.bind(auth);
     t.mock.method(auth, 'getUser', async (uid) => {
@@ -1021,6 +1017,21 @@ describe('S3-AC-016: Reconciled Publisher Application Acceptance Cases', () => {
       }
       return user;
     });
+
+    const beforeRevocation = await dispatchRouter(bookRouter, 'POST', '/', 'alice', {
+      title: 'S3 Revocation Probe',
+      author: 'Alice',
+      description: 'Publisher access before revocation.',
+      fileType: 'pdf',
+      fileSizeBytes: 1024,
+      categoryIds: [],
+      genreIds: [],
+    });
+    assert.equal(beforeRevocation.statusCode, 201);
+
+    await service.revokePublisher('alice', 'moderator', 'Repeated policy violation.');
+    assert.equal(await roles.getRole('alice'), 'reader');
+    assert.equal(db.values('notifications').filter((n) => n.type === 'publisher_revoked').length, 1);
 
     const createRes = await dispatchRouter(bookRouter, 'POST', '/', 'alice', {
       title: 'Revoked Upload',
