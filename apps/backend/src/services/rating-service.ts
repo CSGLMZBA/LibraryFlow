@@ -8,6 +8,7 @@ import type {
 } from "@library-flow/shared";
 import {
   ratingRepository,
+  type AtomicRatingRepository,
   type RatingRepository,
 } from "../repositories/rating-repository.js";
 import {
@@ -16,8 +17,10 @@ import {
 } from "../repositories/book-repository.js";
 import {
   publicContentVisibility,
+  PublicVisibilityUnavailableError,
   type PublicContentVisibility,
 } from "./public-content-visibility.js";
+import { authAdmin } from "./firebase-auth-service.js";
 
 type RatingErrorCode =
   | "VALIDATION_ERROR"
@@ -116,9 +119,19 @@ export class RatingService {
   private readonly readerDisplayNames = new Map<string, string>();
 
   constructor(
-    private readonly repository: RatingRepository = ratingRepository,
+    private readonly repository: RatingRepository | AtomicRatingRepository = ratingRepository,
     private readonly bookRepo: BookRepository = bookRepository,
     private readonly visible: PublicContentVisibility = publicContentVisibility,
+    private readonly publicDisplayName: (uid: string) => Promise<string | undefined> = async uid => {
+      try {
+        const user = await authAdmin().getUser(uid);
+        return user.displayName?.trim() || undefined;
+      } catch (error) {
+        if (error && typeof error === "object" && "code" in error && error.code === "auth/user-not-found") return undefined;
+        console.error(`[ratings] Display-name lookup failed: ${error instanceof Error ? error.name : typeof error}`);
+        throw new PublicVisibilityUnavailableError(error);
+      }
+    },
   ) {}
 
   async setRating(
@@ -146,8 +159,23 @@ export class RatingService {
       throw new NotFoundError("Book not found or not available.");
     }
 
-    return serializeBookMutation(this.repository, bookId, async () => {
-      const existing = await this.repository.findByReaderAndBook(
+    if ("setRating" in this.repository) {
+      const result = await this.repository.setRating(readerUid, bookId, stars, dto.revision);
+      if (result.kind === "duplicate") {
+        throw new DuplicateRatingError("A rating already exists for this book. Provide revision to update.");
+      }
+      if (result.kind === "conflict") {
+        throw new RevisionConflictError("The record changed. Reload it before retrying.", result.rating.revision, result.rating);
+      }
+      if (result.kind !== "saved") throw new Error("Unexpected rating mutation result.");
+      if (displayName?.trim()) this.readerDisplayNames.set(result.rating.id, displayName);
+      else this.readerDisplayNames.delete(result.rating.id);
+      return result.rating;
+    }
+
+    const repository = this.repository;
+    return serializeBookMutation(repository, bookId, async () => {
+      const existing = await repository.findByReaderAndBook(
         readerUid,
         bookId,
       );
@@ -182,13 +210,13 @@ export class RatingService {
             revision: 1,
           };
 
-      const savedRating = await this.repository.saveRating(rating);
+      const savedRating = await repository.saveRating(rating);
       if (displayName?.trim()) {
         this.readerDisplayNames.set(savedRating.id, displayName);
       } else {
         this.readerDisplayNames.delete(savedRating.id);
       }
-      await this.recalculateSummary(bookId);
+      await this.recalculateSummary(repository, bookId);
       return savedRating;
     });
   }
@@ -211,8 +239,20 @@ export class RatingService {
       );
     }
 
-    return serializeBookMutation(this.repository, bookId, async () => {
-      const existing = await this.repository.findByReaderAndBook(
+    if ("removeRating" in this.repository) {
+      const result = await this.repository.removeRating(readerUid, bookId, dto.revision);
+      if (result.kind === "not_found") throw new NotFoundError("Rating not found.");
+      if (result.kind === "conflict") {
+        throw new RevisionConflictError("The record changed. Reload it before retrying.", result.rating.revision, result.rating);
+      }
+      if (result.kind !== "deleted") throw new Error("Unexpected rating mutation result.");
+      this.readerDisplayNames.delete(`${readerUid}_${bookId}`);
+      return true;
+    }
+
+    const repository = this.repository;
+    return serializeBookMutation(repository, bookId, async () => {
+      const existing = await repository.findByReaderAndBook(
         readerUid,
         bookId,
       );
@@ -227,9 +267,9 @@ export class RatingService {
         );
       }
 
-      await this.repository.deleteRating(readerUid, bookId);
+      await repository.deleteRating(readerUid, bookId);
       this.readerDisplayNames.delete(existing.id);
-      await this.recalculateSummary(bookId);
+      await this.recalculateSummary(repository, bookId);
       return true;
     });
   }
@@ -242,30 +282,45 @@ export class RatingService {
       throw new NotFoundError("Book not found or not available.");
     }
 
-    return serializeBookMutation(this.repository, bookId, async () => {
+    if ("readBook" in this.repository) {
+      const result = await this.repository.readBook(bookId);
+      return { summary: result.summary, ratings: await this.withVisibleNames(result.ratings, true) };
+    }
+
+    const repository = this.repository;
+    return serializeBookMutation(repository, bookId, async () => {
       const summary =
-        (await this.repository.getSummary(bookId)) ??
+        (await repository.getSummary(bookId)) ??
         ({
           bookId,
           count: 0,
           average: 0,
           updatedAt: new Date().toISOString(),
         } satisfies RatingSummary);
-      const ratings = await this.repository.findByBookId(bookId);
+      const ratings = await repository.findByBookId(bookId);
       return {
         summary,
-        ratings: await Promise.all(ratings.map(async (rating) => {
-          const readerDisplayName = this.readerDisplayNames.get(rating.id);
-          return readerDisplayName && await this.visible(rating.readerUid)
-            ? { ...rating, readerDisplayName }
-            : { ...rating };
-        })),
+        ratings: await this.withVisibleNames(ratings),
       };
     });
   }
 
-  private async recalculateSummary(bookId: string): Promise<RatingSummary> {
-    const ratings = await this.repository.findByBookId(bookId);
+  private async withVisibleNames(ratings: Rating[], durable = false): Promise<RatingResponse[]> {
+    return Promise.all(ratings.map(async rating => {
+      const cachedName = this.readerDisplayNames.get(rating.id);
+      if (!durable && !cachedName) return { ...rating };
+      if (!await this.visible(rating.readerUid)) return { ...rating };
+      const readerDisplayName = durable
+        ? await this.publicDisplayName(rating.readerUid)
+        : cachedName;
+      return readerDisplayName
+        ? { ...rating, readerDisplayName }
+        : { ...rating };
+    }));
+  }
+
+  private async recalculateSummary(repository: RatingRepository, bookId: string): Promise<RatingSummary> {
+    const ratings = await repository.findByBookId(bookId);
     const count = ratings.length;
     const average =
       count === 0
@@ -275,7 +330,7 @@ export class RatingService {
               ratings.reduce((sum, rating) => sum + rating.stars, 0) / count
             ).toFixed(2),
           );
-    return this.repository.saveSummary({
+    return repository.saveSummary({
       bookId,
       count,
       average,

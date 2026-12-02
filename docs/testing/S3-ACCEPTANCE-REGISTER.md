@@ -15,7 +15,7 @@ verification and release sign-off. Deferred rows are backlog, not passed.
 | S3-AC-013 | Reader authorization | Anonymous and restricted accounts denied as applicable; another reader cannot modify private records | Pending — frontend evidence 2026-11-28; local backend guards 2026-11-30; local ratings E2E and cross-role HTTP E2E verified 2026-12-01; live deployed integration and human review outstanding |
 | S3-AC-014 | Storage and worker operations | Private storage checks, secret rotation and successful scheduled workflow, without exposing secrets | Passed — Carlos reviewed and approved 2026-12-01; limitations recorded below |
 | S3-AC-015 | Release and decisions | Account-deletion scope and retention decision, baseline checks, deployed demo and Carlos's sign-off | Pending |
-| S3-AC-016 | Acceptance reconciliation | Each previously reported TODO and outstanding Sprint 2 row has evidence or an owner-approved disposition; in-scope cases pass | Ready for review / Pending sign-off — partial owner-approved deferrals recorded 2026-12-01; all 11 Sprint 2 TODOs individually reconciled 2026-12-01 (0 TODOs remaining on `test/s3-t04-acceptance-reconciliation`); awaiting Carlos's disposition on `TC-S2-026` book offline queue, `ENABLE_BAN_API`, and Sprint 2 rows |
+| S3-AC-016 | Acceptance reconciliation | Each previously reported TODO and outstanding Sprint 2 row has evidence or an owner-approved disposition; in-scope cases pass | Ready for review / Pending sign-off — partial owner-approved deferrals recorded 2026-12-01; all 11 Sprint 2 TODOs individually reconciled 2026-12-01 (0 TODOs remaining on `test/s3-t04-acceptance-reconciliation`); awaiting Carlos's disposition on `ENABLE_BAN_API` and Sprint 2 rows |
 | S3-AC-005 | Publisher follows | Follow/unfollow/list/update notification | Deferred (backlog) |
 | S3-AC-006 | Pricing | Valid/invalid USD price and ownership | Deferred (backlog) |
 | S3-AC-007 | Dummy purchases | Purchase record unlocks permitted rating behavior | Deferred (backlog) |
@@ -102,6 +102,48 @@ integration checks below for current local baseline results.
   are resolved or formally dispositioned, the deployed demo is reviewed, and
   Carlos records sign-off. Do not mark the Sprint 3 gate complete from the
   successful typecheck/build alone.
+
+### S3 release follow-up (2026-12-02)
+
+- **Baseline:** local `develop` at `5e8abd4`; `npm run typecheck`,
+  `npm run build`, and `npm test` passed (306 tests, no failures or TODOs).
+- **Deployment:** the read-only `npm run deploy:check` passed 7/7. In the
+  deployed browser, Carlos authorized a reader test using "Guia de SCRUM".
+  The signed-in reader could open its catalog details, but no favorites or
+  ratings controls were visible. No favorite or rating was created or changed.
+  Carlos clarified the deployed site does not yet include the unpublished
+  `develop` changes, so this is not evidence that the new controls are broken.
+- **Persistence limitation:** the backend defaults to in-memory favorites
+  and ratings repositories. Local automated tests do not establish durability
+  across a server restart or across instances. This remains a release concern
+  requiring owner review; no production persistence claim is made here.
+- **Local persistence follow-up:** the unmerged remediation branch selects
+  Firestore favorites and transactional ratings when `ENABLE_CLOUD_CONTENT=true`;
+  the default remains in-memory and existing records are not migrated. A
+  disposable local Auth/Firestore emulator and cloud-mode browser verified
+  reader registration, favorite creation, rating creation, backend restart,
+  reload of both records, rating update, a second reader's empty favorites,
+  and a second rating and deletion with correct average. The separate
+  `s3-reader-firestore-emulator.test.mjs` also passed concurrent create/update
+  and conflict checks against the emulator. These checks do not
+  establish production Firestore rules, deployed behavior, or live-provider
+  durability. The browser initially showed duplicate Notifications regions
+  after switching accounts; distinct React keys were applied on this branch and
+  a repeat account switch showed one region and the correct private favorites.
+  An immediate post-registration login was rejected once before a later retry
+  succeeded; that authentication issue remains for investigation.
+- **Dependency remediation:** on `chore/s3-dependency-remediation`, scoped
+  overrides update the vulnerable gRPC, EPUB XML parser, and WebSocket driver
+  dependencies. A clean `npm ci` and `npm audit --omit=dev` report 0 critical,
+  0 high, and 8 moderate advisories. This branch is not deployed; production
+  cannot be treated as remediated until the change is reviewed and released.
+  Two overrides exceed their parent packages' declared dependency ranges.
+  Compatibility checks cover EPUB XML fallback parsing and Firestore
+  initialization, not an actual Firestore network transaction or a complete
+  EPUB reader session.
+- **Disposition:** S3-AC-002, S3-AC-004, S3-AC-013, S3-AC-015, and S3-AC-016
+  remain pending. A passing local audit or deployment health check is not
+  final release sign-off.
 
 ## Evidence Record Format
 
@@ -389,7 +431,7 @@ evidence above). Not repeated.
 | `TC-S2-018` | `s2-publisher-application.test.mjs` | **Implemented & Passed** (service + real `bookRouter`) | Verified `rejectApplication` leaves applicant role as `reader`, and `POST /api/v1/books` with verified `reader` token via real `bookRouter` (`publisherGuard`) returns `403 FORBIDDEN`. |
 | `TC-S2-020`, `TC-S2-021` | `s2-publisher-application.test.mjs` | **Implemented & Passed** (service + real `bookRouter`) | Verified both a `pending` applicant (`TC-S2-020`) and a `rejected` applicant (`TC-S2-021`) receive `403 FORBIDDEN` on `POST /`, `POST /:bookId/file/upload-url`, and `POST /:bookId/file/complete` via real `bookRouter`. |
 | `TC-S2-022` | `s2-publisher-application.test.mjs` | **Implemented & Passed** (service + real `bookRouter`) | Verified `revokePublisher` restores role claim to `reader`, writes `publisher_revoked` notice/audit, and subsequent `POST /` and `POST /:bookId/file/upload-url` with updated `reader` claim return `403 FORBIDDEN`. *Limit:* in-flight JWTs remain valid until expiry/session revocation unless `accountSessionPolicy.revoke` is also triggered. |
-| `TC-S2-026` | `s2-security-session.test.mjs` | **Partial Pass + Scope Exception Requested** | Automated E2E replay test passes using `createCloudRatingService` + `ratingRepository` (`fake-indexeddb`) queuing an offline mutation (`OFFLINE_QUEUED`) and replaying via `syncPendingMutation` against real Express `createRatingRouter` (including `409 REVISION_CONFLICT` non-retry cleanup). **Honest gap for Carlos's disposition:** Sprint 2 books and applications do *not* implement a persistent IndexedDB offline mutation queue (books send `mutationId` for server-side idempotent replay and applications/books use read-only offline caches). Requesting Carlos's sign-off to keep Sprint 2 book offline mutation queuing deferred/out-of-scope for reduced Sprint 3. |
+| `TC-S2-026` | `s2-security-session.test.mjs` | **Partial Pass + Deferred Full Replay** | Automated E2E replay test passes using `createCloudRatingService` + `ratingRepository` (`fake-indexeddb`) queuing an offline mutation (`OFFLINE_QUEUED`) and replaying via `syncPendingMutation` against real Express `createRatingRouter` (including `409 REVISION_CONFLICT` non-retry cleanup). Sprint 2 books and applications do *not* implement a persistent IndexedDB offline mutation queue (books send `mutationId` for server-side idempotent replay and applications/books use read-only offline caches). This gap remains within the approved deferral of the full Sprint 2 replay scenario above; it is not a passed full replay test. Sprint 3 favorites/rating offline checks remain in scope. |
 | `TC-S2-036` | `s2-security-session.test.mjs` | **Implemented & Passed** (real `createBanRouter`) | Verified `POST /accounts/:uid/ban` with `endsAt` returns `200`, records `ban` and `ban_changed` notice, enforces `403 ACCOUNT_RESTRICTED` with reason/end time, and automatically expires after `endsAt`. *Limit:* `ENABLE_BAN_API` defaults to `false` unless enabled in Render. |
 | `TC-S2-037` | `s2-security-session.test.mjs` | **Implemented & Passed** (real `createBanRouter`) | Verified `POST /accounts/:uid/ban` with `permanent: true` persists restriction across simulated days until `POST /accounts/:uid/lift-ban` (`200`). |
 | `TC-S2-038` | `s2-security-session.test.mjs` | **Implemented & Passed** (real `createBanRouter`) | Verified anonymous caller receives `401 AUTH_REQUIRED`, `reader` and `publisher` callers receive `403 FORBIDDEN`, target remains unbanned, and `unauthorized_ban_attempt` audit records are persisted. |
@@ -400,7 +442,7 @@ evidence above). Not repeated.
 | Sprint 2 Row | Current Status | Automated / Live Evidence Available | Remaining Item for Carlos's Sign-Off |
 |---|---|---|---|
 | `S2-AC-001` – `S2-AC-004` | Automated + Live Cutover Verified | `s2-publisher-application.test.mjs`, `s2-cloud-publisher-application.test.mjs`, `s2-t04-ui-contract.test.mjs`, `s2-t05-offline-cache.test.mjs`, plus live browser round trip in `S3-AC-012` (`2026-12-01`) | Confirm `S3-AC-012` + `S3-AC-016` review; scheduled app expiry worker stays `enabled: false` unless turned on in Render (`S3-AC-014`). |
-| `S2-AC-005` | Partial (Offline Queue Exception) | `s2-revisions-conflicts.test.mjs`, `s2-cloud-content.test.mjs`, `s2-cloud-offline.test.mjs`, plus live cross-session book persistence in `S3-AC-012` | Approve deferral of IndexedDB offline *write* queue for Sprint 2 books (`TC-S2-026` note above). |
+| `S2-AC-005` | Partial (Offline Queue Exception) | `s2-revisions-conflicts.test.mjs`, `s2-cloud-content.test.mjs`, `s2-cloud-offline.test.mjs`, plus live cross-session book persistence in `S3-AC-012` | Review the Sprint 2 row with the approved full replay deferral and its remaining gap (`TC-S2-026` note above). |
 | `S2-AC-006`, `S2-AC-007`, `S2-AC-010` | Operations Verified | `s2-storage-deployment.test.mjs`, `npm run deploy:check` (7/7), `npm run storage:verify` (7/7), scheduled worker run #11, live browser upload/download (`S3-AC-012`, `S3-AC-014`) | Carlos's review & sign-off; backup/restore drill deferred per `SPRINT-003.md`. |
 | `S2-AC-008` | Automated Verified (Flag/Deferral Note) | `s2-ban-routes.test.mjs`, `s2-security-session.test.mjs` (`TC-S2-036`–`043`), `s3-reader-authorization.test.mjs` | Proactive ban notifications and full moderation UI remain deferred per `SPRINT-003.md` / `S3-AC-008`; confirm `ENABLE_BAN_API` rollout decision. |
 | `S2-AC-009` | Automated + Emulator Browser Verified | `s2-account-policy.test.mjs`, `s2-account-routes.test.mjs`, `s2-auth-lifecycle.test.mjs`, `s2-auth-routes.test.mjs`, `s2-auth-browser.py` | Permanent `account-data` deletion implementation deferred per Carlos's `2026-11-25` decision (`SPRINT-003.md`). |
@@ -427,6 +469,6 @@ evidence above). Not repeated.
 | `npm test` (total) | **306 passed, 0 failed, 0 skipped, 0 TODO** |
 
 - **Remaining before `S3-AC-002`, `S3-AC-004`, `S3-AC-012`, `S3-AC-013`, `S3-AC-016` can be marked `Passed`:**
-  1. Carlos's review and explicit disposition on `S3-AC-016` (notably `TC-S2-026` book offline mutation queue deferral and Sprint 2 rows).
+  1. Carlos's review and explicit disposition on `S3-AC-016`, including the remaining Sprint 2 rows.
   2. Live deployed browser verification on Netlify/Render (`VITE_CONTENT_MODE=cloud`) for Sprint 3 favorites (`S3-AC-002`) and ratings (`S3-AC-004`) with real Firebase tokens (`S3-AC-013`), plus Carlos's final `S3-AC-015` demo and sign-off.
 - **Reviewer:** Sentinel (`Cesar Cutberto Hortelano Jimenez`) — awaiting Carlos Gabriel Martinez Bazaldua's review.

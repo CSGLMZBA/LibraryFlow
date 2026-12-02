@@ -141,7 +141,7 @@ function WorkspaceShell() {
           /* Case 2: authenticated user */
           <div>
             {(import.meta as ImportMeta & {env?: {VITE_AUTH_MODE?: string}}).env?.VITE_AUTH_MODE === "cloud" && (
-              <NotificationInbox key={user.id} userId={user.id} />
+              <NotificationInbox key={`notifications-${user.id}`} userId={user.id} />
             )}
             {/* Reader-only navigation */}
             {readerUid && (
@@ -219,20 +219,20 @@ function WorkspaceShell() {
               <PublisherDashboardPage publisher={user} />
             ) : readerUid && readerFavorites?.showList ? (
               <MyFavoritesPage
-                key={readerUid}
+                key={`favorites-${readerUid}`}
                 favorites={favorites}
                 onOpenBook={(bookId) => setFavoritesNavigation({ readerUid, showList: false, bookId })}
               />
             ) : user.role === "reader" &&
             showReaderApplicationStatus ? (
-              <ReaderApplicationStatus key={user.id} userId={user.id}/>
+              <ReaderApplicationStatus key={`application-${user.id}`} userId={user.id}/>
             ) : user.role === "reader" &&
             showPublisherApplication ? (
               <PublisherApplicationForm />
             ) : (
               // Main page after sign-in.
               <CatalogPage
-                key={user.id}
+                key={`catalog-${user.id}`}
                 favorites={readerUid ? favorites : undefined}
                 initialBookId={readerFavorites?.bookId}
               />

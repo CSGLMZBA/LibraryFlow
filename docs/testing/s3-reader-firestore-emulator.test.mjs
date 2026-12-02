@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import { getApps, initializeApp } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
+import { FirestoreFavoriteRepository } from "../../apps/backend/src/repositories/favorite-repository.ts";
+import { FirestoreRatingRepository } from "../../apps/backend/src/repositories/rating-repository.ts";
+
+test("Firestore emulator preserves reader data and serializes concurrent rating mutations", async (t) => {
+  assert.equal(process.env.FIRESTORE_EMULATOR_HOST, "127.0.0.1:8080");
+  assert.equal(process.env.FIREBASE_PROJECT_ID, "demo-libraryflow");
+  const app = getApps()[0] ?? initializeApp({ projectId: "demo-libraryflow" });
+  const db = getFirestore(app);
+  const suffix = randomUUID();
+  const bookId = `persistence-${suffix}`;
+  const readers = ["alice", "bob", "carol"].map(name => `${name}-${suffix}`);
+  t.after(async () => {
+    const batch = db.batch();
+    for (const reader of readers) {
+      batch.delete(db.collection("ratings").doc(`${reader}_${bookId}`));
+      batch.delete(db.collection("favorites").doc(`${reader}_${bookId}`));
+    }
+    batch.delete(db.collection("ratingSummaries").doc(bookId));
+    await batch.commit();
+  });
+  const favorite1 = new FirestoreFavoriteRepository(() => db);
+  const favorite2 = new FirestoreFavoriteRepository(() => db);
+  const favorites = await Promise.all(readers.map(readerUid => favorite1.save({
+    id: "", readerUid, bookId, createdAt: new Date().toISOString(),
+  })));
+  assert.deepEqual(await favorite2.findByReaderId(readers[0]), [favorites[0]]);
+  const ratings1 = new FirestoreRatingRepository(() => db);
+  const ratings2 = new FirestoreRatingRepository(() => db);
+  const results = await Promise.all([
+    ratings1.setRating(readers[0], bookId, 1),
+    ratings2.setRating(readers[1], bookId, 1),
+    ratings1.setRating(readers[2], bookId, 2),
+  ]);
+  assert.ok(results.every(result => result.kind === "saved"));
+  let state = await ratings2.readBook(bookId);
+  assert.deepEqual([state.summary.count, state.summary.average, state.ratings.length], [3, 1.33, 3]);
+  const competing = await Promise.all([
+    ratings1.setRating(readers[0], bookId, 4, 1),
+    ratings2.setRating(readers[0], bookId, 5, 1),
+  ]);
+  assert.deepEqual(competing.map(result => result.kind).sort(), ["conflict", "saved"]);
+  const saved = competing.find(result => result.kind === "saved");
+  assert.equal((await ratings1.removeRating(readers[0], bookId, saved.rating.revision)).kind, "deleted");
+  state = await ratings2.readBook(bookId);
+  assert.deepEqual([state.summary.count, state.summary.average, state.ratings.length], [2, 1.5, 2]);
+});
