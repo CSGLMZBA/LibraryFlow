@@ -5,6 +5,12 @@
 Sprint 3 includes cutover, favorites, ratings, authorization, operations,
 verification and release sign-off. Deferred rows are backlog, not passed.
 
+On 2026-12-02, Carlos Gabriel Martinez Bazaldua decided to close Sprint 3
+administratively with limitations. This is a management status decision, not
+evidence that pending checks passed or that the technical completion gate was
+met. The pending and deferred results below retain their existing dispositions
+and require follow-up.
+
 | ID | Scope | Required Evidence | Status |
 |---|---|---|---|
 | S3-AC-001 | Collections | Create, update, private ownership, empty state | Deferred (backlog) — Carlos approved 2026-12-01 |
@@ -24,7 +30,8 @@ verification and release sign-off. Deferred rows are backlog, not passed.
 | S3-AC-010 | Platform quality | Accessibility, responsive UI, backup/restore, monitoring | Deferred (backlog) |
 | S3-AC-011 | Final deployment | Netlify/Render live health and complete demo | Deferred (backlog) |
 
-Sprint 3 is complete only when every non-deferred row passes with evidence.
+Technical completion requires every non-deferred row to pass with evidence.
+The administrative closure above does not establish technical completion.
 An owner-approved deferral must identify the specific out-of-scope item and
 does not turn a skipped test or pending acceptance result into a pass.
 

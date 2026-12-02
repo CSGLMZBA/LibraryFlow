@@ -5,6 +5,11 @@ This is the execution board for the contracts in
 [SPEC-003-CONTRACTS.md](../specs/SPEC-003-CONTRACTS.md). Each row is a
 bounded task that can be copied into Microsoft Planner.
 
+On 2026-12-02, Carlos Gabriel Martinez Bazaldua confirmed administrative
+closure of Sprints 2 and 3 with outstanding limitations. This does not mark
+individual tasks or acceptance checks done; their existing status and
+follow-up evidence remain below and in the sprint acceptance registers.
+
 ## Planner fields
 
 Every Planner task must contain:

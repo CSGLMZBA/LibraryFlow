@@ -6,7 +6,16 @@ Verify the Sprint 2 cloud cutover and deliver private favorites and simple
 ratings, with bounded work for every team member. Publisher approval stays a
 mandatory security boundary.
 
-## Completion Gate
+## Status: Administratively closed with limitations (2026-12-02)
+
+Carlos Gabriel Martinez Bazaldua decided to close Sprint 3 administratively
+on 2026-12-02 with outstanding verification and deferred work explicitly
+retained. This decision does not certify that the technical completion gate
+below has passed or that the release has received evidence-based sign-off.
+Pending and deferred acceptance results remain in the
+[Sprint 3 acceptance register](../testing/S3-ACCEPTANCE-REGISTER.md).
+
+## Technical Completion Gate
 
 - Sprint 2 carry-over verified live: `ENABLE_CLOUD_CONTENT` and
   `VITE_CONTENT_MODE=cloud` tested in a browser on Netlify/Render/Firestore.
