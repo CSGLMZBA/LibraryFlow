@@ -909,20 +909,23 @@ describe('S3-AC-016: Reconciled Publisher Application Acceptance Cases', () => {
     assert.equal((await service.getMyApplications('alice'))[0]?.status, 'pending');
 
     // Verify HTTP 409 REVISION_CONFLICT envelope on stale application revision.
-    const appRouter = createPublisherApplicationRouter(
-      createAuthGuard(async () => ({ uid: 'alice-http', role: 'reader' }), 'reader'),
+    const httpApplication = await publisherApplicationService.submitApplication('alice-http', reconciliationDto);
+    const modRouter = createModerationRouter(
+      createAuthGuard(async () => ({ uid: 'moderator-http', role: 'moderator' }), 'moderator'),
+      true,
     );
-    const created = await dispatchRouter(appRouter, 'POST', '/', 'reader-token', reconciliationDto);
-    const staleWithdraw = await dispatchRouter(
-      appRouter,
+    const staleApproval = await dispatchRouter(
+      modRouter,
       'POST',
-      `/${created.body.data.id}/withdraw`,
-      'reader-token',
+      `/publisher-applications/${httpApplication.id}/approve`,
+      'mod-token',
       { revision: 99 },
     );
-    assert.equal(staleWithdraw.statusCode, 409);
-    assert.equal(staleWithdraw.body.error.code, 'REVISION_CONFLICT');
-    assert.equal(staleWithdraw.body.data.serverRevision, 1);
+    assert.equal(staleApproval.statusCode, 409);
+    assert.equal(staleApproval.body.error.code, 'REVISION_CONFLICT');
+    assert.equal(staleApproval.body.data.serverRevision, 1);
+    assert.deepEqual(staleApproval.body.data.serverValue, httpApplication);
+    assert.deepEqual(await publisherApplicationRepository.findById(httpApplication.id), httpApplication);
   });
 
   test('TC-S2-018: rejected applicant retains their real reader role', async (t) => {
