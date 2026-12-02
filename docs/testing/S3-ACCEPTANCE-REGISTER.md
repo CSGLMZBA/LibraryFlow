@@ -7,15 +7,15 @@ verification and release sign-off. Deferred rows are backlog, not passed.
 
 | ID | Scope | Required Evidence | Status |
 |---|---|---|---|
-| S3-AC-001 | Collections | Create, update, private ownership, empty state | Deferred (backlog) |
+| S3-AC-001 | Collections | Create, update, private ownership, empty state | Deferred (backlog) — Carlos approved 2026-12-01 |
 | S3-AC-002 | Favorites | Add/remove/list/private behavior | Pending |
 | S3-AC-003 | Favorite notifications | Idempotent update notification | Deferred (backlog) |
 | S3-AC-004 | Ratings | One per reader, update/delete, average | Pending — local end-to-end integration verified 2026-12-01 |
-| S3-AC-012 | Sprint 2 cutover | Cloud mode verified live in a browser; test TODOs reconciled under S3-AC-016 | Pending — live browser cloud-mode round trip passed 2026-12-01; TODO reconciliation (S3-AC-016) and Carlos's review outstanding |
+| S3-AC-012 | Sprint 2 cutover | Cloud mode verified live in a browser; test TODOs reconciled under S3-AC-016 | Pending — Carlos approved the live browser evidence 2026-12-01; S3-AC-016 reconciliation remains outstanding |
 | S3-AC-013 | Reader authorization | Anonymous and restricted accounts denied as applicable; another reader cannot modify private records | Pending — frontend evidence 2026-11-28; local backend guards verified 2026-11-30; local ratings end-to-end integration verified 2026-12-01; live integration and human review outstanding |
-| S3-AC-014 | Storage and worker operations | Private storage checks, secret rotation and successful scheduled workflow, without exposing secrets | Pending — all operations checks passed 2026-12-01; awaiting Carlos's review |
+| S3-AC-014 | Storage and worker operations | Private storage checks, secret rotation and successful scheduled workflow, without exposing secrets | Passed — Carlos reviewed and approved 2026-12-01; limitations recorded below |
 | S3-AC-015 | Release and decisions | Account-deletion scope and retention decision, baseline checks, deployed demo and Carlos's sign-off | Pending |
-| S3-AC-016 | Acceptance reconciliation | Each previously reported TODO and outstanding Sprint 2 row has evidence or an owner-approved disposition; in-scope cases pass | Pending |
+| S3-AC-016 | Acceptance reconciliation | Each previously reported TODO and outstanding Sprint 2 row has evidence or an owner-approved disposition; in-scope cases pass | Pending — partial owner-approved deferrals recorded 2026-12-01; in-scope TODO cases and remaining Sprint 2 dispositions still open |
 | S3-AC-005 | Publisher follows | Follow/unfollow/list/update notification | Deferred (backlog) |
 | S3-AC-006 | Pricing | Valid/invalid USD price and ownership | Deferred (backlog) |
 | S3-AC-007 | Dummy purchases | Purchase record unlocks permitted rating behavior | Deferred (backlog) |
@@ -28,25 +28,79 @@ Sprint 3 is complete only when every non-deferred row passes with evidence.
 An owner-approved deferral must identify the specific out-of-scope item and
 does not turn a skipped test or pending acceptance result into a pass.
 
-### S3-AC-014 partial evidence
+### S3-AC-016 owner-approved deferrals (2026-12-01)
+
+Carlos approved the following scope dispositions for the reduced Sprint 3.
+These decisions close only the scope-disposition part of reconciliation; they
+do not make an acceptance test pass or complete S3-AC-016.
+
+| Item | Disposition | Rationale / boundary |
+|---|---|---|
+| PB-010 / S3-AC-001 collections | Defer to post-Sprint 3 backlog; no implementation required for this release. | Collections are explicitly outside the reduced Sprint 3 scope. |
+| TC-S2-022 publisher revocation blocks uploads | Defer to the post-Sprint 3 full-moderation backlog. | Publisher revocation is outside reduced scope; the mandatory approved-publisher boundary remains in scope. |
+| TC-S2-026 offline mutation replay | Defer the full Sprint 2 client/server replay scenario. | Full Sprint 2 cloud mutation replay is outside the reduced feature delivery; this does not waive Sprint 3 favorites/rating offline checks. |
+| TC-S2-036, TC-S2-037, TC-S2-038, TC-S2-039 ban management | Defer ban creation, lifting/moderator API, and associated full moderation scenarios to the post-Sprint 3 backlog. | Full moderation is explicitly deferred. S3-AC-013 still requires reader authorization, restricted-account denial, and public visibility checks; this deferral does not waive those checks. |
+
+The following TODO cases remain in scope and must be run with valid evidence
+or fixed by their implementation owners before reconciliation can finish:
+TC-S2-011 (approval and role grant), TC-S2-013 (approval notification failure),
+TC-S2-014 (stale approval revision), TC-S2-018 (rejected applicant remains a
+reader), and TC-S2-020/021 (pending/rejected applicants cannot upload).
+Cesar owns the acceptance execution and recording under S3-T04; Juan and Bryan
+must support implementation, provider integration, and any required fixes.
+The other outstanding Sprint 2 acceptance rows also need evidence or an
+owner-approved disposition. S3-AC-016 remains `Pending`.
+
+### S3-AC-014 initial partial evidence (2026-11-25)
 
 On 2026-11-25, Carlos reported updating the worker secret in Render and
 GitHub while the workflow was disabled. After re-enabling it, a
 [manual run](https://github.com/CSGLMZBA/LibraryFlow/actions/runs/45736168783)
 on `main` completed successfully against the deployed backend: it claimed
 zero deletion jobs and reported zero failures. Application expiry reported
-`enabled: false`, so that run did not verify expiration. A successful scheduled
-run and remaining storage evidence are still required; S3-AC-014 stays
-pending.
+`enabled: false`, so that run did not verify expiration. At that time, a
+successful scheduled run and remaining storage evidence were still required.
+See the completed 2026-12-01 evidence and owner disposition below.
 
 ### S3-AC-015 partial evidence
 
 On 2026-11-25, Carlos selected a 30-day grace period, deletion of personal data
 and user contributions where permitted, and retention of only necessary audit
-records. The retention duration, legal obligations and detailed data scope
-remain for review; permanent account deletion remains deferred. This records
-the decision only, not a verified deletion implementation. Baseline checks,
-deployed demo and release sign-off remain pending.
+records. On 2026-12-01, he confirmed the interim policy to retain the minimum
+audit metadata needed for security and accountability, set no fixed duration,
+and avoid automatic purges until legal obligations are reviewed. The detailed
+data inventory, treatment of published books and third-party data, and
+operational procedure still need review; permanent account deletion remains
+deferred. This records policy decisions, not a verified deletion
+implementation. Baseline checks, deployed demo review, and release sign-off
+were still pending when this partial record was written; see the dated
+integration checks below for current local baseline results.
+
+### S3-AC-015 integration checks (2026-12-01)
+
+- **Owner:** Carlos Gabriel Martinez Bazaldua
+- **Environment:** Local Linux checkout on `chore/s3-deployment-worker-security`,
+  fast-forwarded to `origin/develop` at `03aef558`.
+- **`npm run typecheck`:** Passed.
+- **`npm run build`:** Passed. Vite emitted the existing warning that the
+  654.93 kB frontend chunk exceeds the 500 kB advisory threshold.
+- **`npm test`:** Failed in Sprint 3. Sprint 1 reported 20 passed, 0 failed;
+  Sprint 2 reported 219 passed, 0 failed, 11 TODO; Sprint 3 reported 43 passed,
+  12 failed. Eleven favorites UI cases fail with `React is not defined` because
+  the test runner does not use the frontend JSX configuration. The ratings
+  HTTP integration case fails with `VISIBILITY_UNAVAILABLE` because its test
+  does not initialize the account/public-visibility fixture. These are
+  unresolved integration/test blockers; no code fix was made during this
+  release check.
+- **Dependency audit:** `npm audit` reported 15 advisories (6 high, 9 moderate,
+  0 critical). `npm audit --omit=dev` reported the same counts. This does not
+  establish exploitability, but the high advisories require technical
+  triage/disposition before the no-high-finding release gate can be claimed.
+- **Disposition:** This provides a local integration baseline, not a release
+  pass. S3-AC-015 remains `Pending` until test failures and dependency findings
+  are resolved or formally dispositioned, the deployed demo is reviewed, and
+  Carlos records sign-off. Do not mark the Sprint 3 gate complete from the
+  successful typecheck/build alone.
 
 ## Evidence Record Format
 
@@ -193,8 +247,9 @@ must include the failure, owner, issue reference, and retest date.
 
 ### S3-AC-014 operations evidence (2026-12-01)
 
-> **State: `Pending`** — every operations check below passed. Carlos's review
-> is required before this row is marked `Passed`.
+> **State: `Passed`** — Carlos reviewed and approved the recorded evidence on
+> 2026-12-01. The limitations below remain visible; the acceptance result does
+> not claim a live deletion job or application-expiry verification.
 
 - **Acceptance ID:** S3-AC-014 (task S3-T07)
 - **Owner / agent:** Jorge Enriquez Rico / Harbor
@@ -249,16 +304,19 @@ evidence above). Not repeated.
   returned the object (HTTP 200); upload over 20 MB rejected (HTTP 400, not
   stored); non-PDF/EPUB upload rejected (HTTP 400, not stored)
 
-- **Reviewer:** Carlos Gabriel Martinez Bazaldua (pending)
-- **Disposition:** operations evidence complete; awaiting owner review
+- **Reviewer:** Carlos Gabriel Martinez Bazaldua
+- **Disposition:** Accepted 2026-12-01 based on successful scheduled
+  authentication, deployment checks, storage checks, and recorded secret
+  rotation. No due deletion job was available during the scheduled run, and
+  application expiry was disabled; neither is represented as live-verified.
 
 ---
 
 ### S3-AC-012 live browser cloud-mode evidence (2026-12-01)
 
-> **State: `Pending`** — the live browser round trip below passed. TODO
-> reconciliation is tracked under S3-AC-016, and Carlos's review is required
-> before this row is marked `Passed`.
+> **State: `Pending`** — Carlos reviewed and approved the live browser evidence
+> on 2026-12-01. The row cannot pass until required TODO reconciliation under
+> S3-AC-016 is complete.
 
 - **Acceptance ID:** S3-AC-012 (task S3-T07)
 - **Owner / agent:** Jorge Enriquez Rico / Harbor
@@ -294,6 +352,9 @@ evidence above). Not repeated.
 - **Not covered:** comments, favorites, ratings, offline replay and the 11
   Sprint 2 TODO tests (S3-AC-016).
 - **Test data left in production:** the test publisher account and the book
-  "Guia de SCRUM". Removal is pending Carlos's decision.
-- **Reviewer:** Carlos Gabriel Martinez Bazaldua (pending)
-- **Disposition:** live browser verification complete; awaiting owner review
+  "Guia de SCRUM". On 2026-12-01, Carlos decided to retain both for now.
+  Cleanup remains a follow-up owned by Carlos before a later release/deployment
+  review; no deletion was performed.
+- **Reviewer:** Carlos Gabriel Martinez Bazaldua
+- **Disposition:** Live browser verification accepted by Carlos on 2026-12-01.
+  Keep S3-AC-012 pending until S3-AC-016 reconciliation is complete.
