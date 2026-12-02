@@ -681,7 +681,9 @@ describe("S3-T06 BookRatingsSection UI Contract & CatalogPage Integration", () =
 // ===========================================================================
 
 describe("S3-T06 End-to-End Integration with S3-T02 Ratings Backend", () => {
-  test("integrates createCloudRatingService against real S3-T02 createRatingRouter end-to-end", async () => {
+  test("integrates createCloudRatingService against real S3-T02 createRatingRouter end-to-end", async (t) => {
+    const { accountFixture } = await import("./helpers/s3-auth-fixture.mjs");
+    await accountFixture(t);
     const previousCloudContent = process.env.ENABLE_CLOUD_CONTENT;
     process.env.ENABLE_CLOUD_CONTENT = "false";
     const [
