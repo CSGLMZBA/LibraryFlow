@@ -62,6 +62,40 @@ Karlo and Dante coordinate before editing shared UI files; Bryan and Juan
 coordinate changes to shared authorization or route files. Provider access or
 live credentials may require Carlos's help.
 
+### S3-T01 progress
+
+- **Owner:** Carlos Gabriel Martinez Bazaldua; **date:** 2026-12-01.
+- **Status:** In progress; final release sign-off is blocked.
+- **Integration branch:** `chore/s3-deployment-worker-security` was
+  fast-forwarded locally to `origin/develop` (`03aef558`) to include the
+  Sprint 3 feature integration. No push or deployment was performed.
+- **Completed in this pass:** confirmed the interim audit-data retention
+  policy; reviewed and approved S3-AC-014 with its operational limitations
+  recorded; approved the documented live cutover evidence (S3-AC-012 remains
+  pending S3-AC-016); approved and recorded the collections and other
+  reduced-scope deferrals; ran local typecheck and production build; ran the
+  full acceptance suite and dependency audit.
+- **Local verification:** `npm run typecheck` and `npm run build` passed.
+  `npm test` fails in Sprint 3: 43 passed, 12 failed (11 favorites UI runner
+  failures and one ratings integration fixture failure); Sprint 2 still has
+  11 TODO cases. `npm audit` reported 15 advisories, including 6 high and no
+  critical. Detailed results are in the S3-AC-015 section of the acceptance
+  register.
+- **Owner decisions:** retain the Harbor test publisher account and
+  "Guia de SCRUM" book in production for now; revisit cleanup before a later
+  release/deployment review. For audit data, retain only the minimum metadata
+  needed for security/accountability, set no fixed duration, and do not
+  automatically purge until legal obligations are reviewed.
+- **S3-T04 handoff:** Carlos-approved partial deferrals are recorded under
+  S3-AC-016. The five in-scope publisher-approval TODO cases and remaining
+  Sprint 2 acceptance dispositions still need Cesar's execution and recording;
+  S3-AC-016 remains pending.
+- **Remaining:** resolve/triage the Sprint 3 test blockers and high dependency
+  advisories with the feature/security owners; complete S3-T04's TODO and
+  acceptance reconciliation; then rerun final baseline checks and decide
+  S3-AC-015 sign-off. S3-AC-015 is not approved by this partial integration
+  pass.
+
 ### S3-T05 progress
 
 - **Owner:** Bryan Alessandro Peralta Gutierrez; **agent:** Codex (continuing
@@ -101,8 +135,9 @@ live credentials may require Carlos's help.
   download passed on the deployed site. Publisher approval first failed
   until Carlos enabled `ENABLE_CLOUD_PUBLISHER_APPLICATIONS` on Render.
   Evidence is in S3-ACCEPTANCE-REGISTER.md (S3-AC-012).
-- **Status:** S3-T07 is `Ready for review`. S3-AC-012 and S3-AC-014 await
-  Carlos's review; S3-AC-016 TODO reconciliation belongs to S3-T04.
+- **Status:** S3-T07 is `Ready for review`. S3-AC-014 and the live browser
+  evidence for S3-AC-012 were reviewed by Carlos on 2026-12-01. S3-AC-012
+  remains pending TODO reconciliation (S3-AC-016), which belongs to S3-T04.
 
 Deferred to the backlog: collections, follows, pricing and purchases, favorite
 update notifications, permanent account deletion, browser-only book migration,

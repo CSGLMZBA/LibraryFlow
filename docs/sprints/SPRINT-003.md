@@ -40,10 +40,12 @@ required for this sprint.
 
 On 2026-11-25, Carlos chose to retain the 30-day grace period and, after it
 ends, delete personal account data and the user's contributions where
-permitted. Retain only the minimum necessary audit records; their retention
-period and applicable legal obligations require review. The exact data
-inventory, treatment of published books and third-party data, and operational
-deletion procedure also require review before implementation.
+permitted. On 2026-12-01, Carlos confirmed the interim audit-data policy:
+retain only the minimum audit metadata needed for security and accountability,
+set no fixed retention duration, and do not automatically purge audit records
+until applicable legal obligations are reviewed. The exact data inventory,
+treatment of published books and third-party data, and operational deletion
+procedure also require review before implementation.
 
 This is the intended policy, not authorization to run permanent deletion.
 Implementation remains deferred; `account-data` jobs remain pending.
