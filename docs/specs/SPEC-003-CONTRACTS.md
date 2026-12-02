@@ -98,6 +98,20 @@ purposes. Re-favoriting the same book is idempotent.
 Favorite update notifications are deferred; creating or removing a favorite
 does not require a notification in this sprint.
 
+For offline replay, PUT and DELETE may include a JSON body containing
+`mutationId`, a client-generated UUID. Requests without it retain their
+existing behavior. For requests with an ID, the server atomically records
+the authenticated reader, book, action, and original successful result with
+the favorite mutation. Repeating the same request returns that result without
+reapplying it; reusing the ID for another book or action returns
+`409 DUPLICATE_RESOURCE`. The reader-scoped mutation record is private and
+has no automatic expiry until the retention policy is decided.
+
+The client persists queued favorite changes per reader, displays them as
+unsent, and replays them in order only after that same reader reconnects.
+Logging out retains the queue for that reader's next verified session; another
+reader must not see or replay it. Cached data and pending changes are distinct.
+
 ## 4. Ratings
 
 Rating document ID is deterministic: `{readerUid}_{bookId}`. Collection:
@@ -121,6 +135,12 @@ type RatingSummary = {
   updatedAt: string;
 };
 ```
+
+The Firestore `ratingSummaries/{bookId}` document also stores an internal
+integer `sum`, the exact total of its ratings. The public `RatingSummary`
+response excludes `sum`. Rating transactions update the count, sum and
+rounded average together; inconsistent stored totals fail explicitly rather
+than being silently repaired. Existing in-memory ratings are not migrated.
 
 Authenticated readers may rate approved, available books. Purchases and the
 purchase-ownership gate are deferred. The backend enforces identity, applicable

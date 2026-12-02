@@ -42,7 +42,7 @@ function book(id, status = "approved") {
   };
 }
 
-function call(router, method, url) {
+function call(router, method, url, body) {
   return new Promise((resolve, reject) => {
     const response = {
       locals: {},
@@ -58,7 +58,7 @@ function call(router, method, url) {
       },
     };
     router.handle(
-      { method, url, headers: {} },
+      { method, url, headers: {}, body },
       response,
       (error) => reject(error ?? new Error("Route not handled")),
     );
@@ -148,6 +148,15 @@ test("favorites routes return direct resource data and remain reader-private", a
 
   const removed = await call(router, "DELETE", `/books/${bookId}/favorite`);
   assert.deepEqual(removed.body, { success: true, data: { removed: true } });
+  const mutationId = "e426c457-c996-460b-8de0-94c59aeb1001";
+  const replayable = await call(router, "PUT", `/books/${bookId}/favorite`, { mutationId });
+  assert.equal(replayable.statusCode, 200);
+  const conflict = await call(router, "DELETE", `/books/${bookId}/favorite`, { mutationId });
+  assert.equal(conflict.statusCode, 409);
+  assert.equal(conflict.body.error.code, "DUPLICATE_RESOURCE");
+  const invalid = await call(router, "DELETE", `/books/${bookId}/favorite`, { mutationId: "invalid" });
+  assert.equal(invalid.statusCode, 400);
+  assert.equal(invalid.body.error.field, "mutationId");
   const missing = await call(router, "PUT", "/books/no-such-book/favorite");
   assert.equal(missing.statusCode, 404);
   assert.deepEqual(missing.body.error, {

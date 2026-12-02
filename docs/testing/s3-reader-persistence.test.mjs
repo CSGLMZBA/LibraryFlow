@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { createHash } from "node:crypto";
 import { FirestoreFavoriteRepository } from "../../apps/backend/src/repositories/favorite-repository.ts";
 import { FirestoreRatingRepository } from "../../apps/backend/src/repositories/rating-repository.ts";
 import { BookRepository } from "../../apps/backend/src/repositories/book-repository.ts";
@@ -20,6 +21,7 @@ function fakeFirestore() {
   const db = {
     fail(collection) { failingCollection = collection; },
     failWrites(collection) { failingWrites = collection; },
+    put(path, data) { records.set(path, structuredClone(data)); },
     collection(name) {
       return {
         doc(id) {
@@ -141,6 +143,32 @@ test("durable favorites remain private, idempotent and available across service 
   await assert.rejects(first.addFavorite("reader", "book"), { name: "ReaderStoreError" });
 });
 
+test("favorite mutation replay is private, atomic and does not undo later actions", async () => {
+  const { db, favorites } = await setup();
+  const first = favorites();
+  const second = favorites();
+  const addId = "e426c457-c996-460b-8de0-94c59aeb1001";
+  const removeId = "e426c457-c996-460b-8de0-94c59aeb1002";
+  const [added, repeated] = await Promise.all([
+    first.addFavorite("reader", "book", addId),
+    second.addFavorite("reader", "book", addId),
+  ]);
+  assert.deepEqual(added, repeated);
+  assert.equal(await first.removeFavorite("reader", "book", removeId), true);
+  assert.deepEqual(await second.addFavorite("reader", "book", addId), added);
+  assert.deepEqual(await second.getFavorites("reader"), []);
+  await assert.rejects(first.removeFavorite("reader", "book", addId), { code: "DUPLICATE_RESOURCE" });
+  assert.equal((await second.addFavorite("other", "book", addId)).readerUid, "other");
+  await assert.rejects(first.addFavorite("reader", "book", "bad"), { code: "VALIDATION_ERROR" });
+  db.failWrites("favoriteMutations");
+  await assert.rejects(first.addFavorite("reader", "book", "e426c457-c996-460b-8de0-94c59aeb1003"), { name: "ReaderStoreError" });
+  db.failWrites("");
+  assert.deepEqual(await first.getFavorites("reader"), []);
+  const key = createHash("sha256").update(JSON.stringify(["reader", addId])).digest("hex");
+  db.put(`favoriteMutations/${key}`, { readerUid: "other", bookId: "book", action: "add" });
+  await assert.rejects(first.addFavorite("reader", "book", addId), { name: "ReaderStoreError" });
+});
+
 test("durable ratings atomically maintain exact totals across instances and revisions", async () => {
   const { db, ratings } = await setup();
   const first = ratings();
@@ -180,6 +208,29 @@ test("ambiguous deterministic IDs fail closed across readers", async () => {
   const ratings = new FirestoreRatingRepository(() => db);
   await ratings.setRating("a_b", "c", 3);
   await assert.rejects(ratings.setRating("a", "b_c", 4), { name: "ReaderStoreError" });
+});
+
+test("inconsistent summaries and malformed existing ratings fail closed without writes", async () => {
+  const { db } = await setup();
+  const repository = new FirestoreRatingRepository(() => db);
+  await repository.setRating("reader", "book", 4);
+  db.put("ratingSummaries/book", {
+    bookId: "book", count: 1, sum: 4, average: 3, updatedAt: "now",
+  });
+  await assert.rejects(repository.setRating("reader", "book", 5, 1), { name: "ReaderStoreError" });
+  await assert.rejects(repository.readBook("book"), { name: "ReaderStoreError" });
+  db.put("ratingSummaries/book", {
+    bookId: "book", count: 1, sum: 4, average: 4, updatedAt: "now",
+  });
+  assert.equal((await repository.readBook("book")).ratings[0].stars, 4);
+  db.put("ratings/reader_book", {
+    id: "reader_book", readerUid: "reader", bookId: "book", stars: 4,
+    createdAt: "now", updatedAt: "now", revision: 0,
+  });
+  await assert.rejects(repository.removeRating("reader", "book", 0), { name: "ReaderStoreError" });
+  assert.deepEqual((await repository.readBook("book")).summary, {
+    bookId: "book", count: 1, average: 4, updatedAt: "now",
+  });
 });
 
 test("durable rating display names respect visibility and propagate provider failures", async () => {

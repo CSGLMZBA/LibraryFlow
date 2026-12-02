@@ -99,6 +99,10 @@ export class FirestoreRatingRepository implements AtomicRatingRepository {
         if (existing && (existing.readerUid !== readerUid || existing.bookId !== bookId)) {
           throw new Error("Rating ID collision.");
         }
+        if (existing && (!Number.isInteger(existing.stars) || existing.stars < 1 ||
+            existing.stars > 5 || !Number.isInteger(existing.revision) || existing.revision < 1)) {
+          throw new Error("Invalid rating.");
+        }
         if (change.kind === "delete" && !existing) return { kind: "not_found" };
         if (change.kind === "set" && existing && change.revision === undefined) {
           return { kind: "duplicate", rating: existing };
@@ -111,7 +115,8 @@ export class FirestoreRatingRepository implements AtomicRatingRepository {
         if ((existing && !summary) || (summary && (!Number.isInteger(summary.count) ||
             summary.count < 0 || !Number.isInteger(summary.sum) ||
             summary.sum < summary.count || summary.sum > summary.count * 5 ||
-            summary.bookId !== bookId))) {
+            summary.bookId !== bookId ||
+            summary.average !== (summary.count ? Number((summary.sum / summary.count).toFixed(2)) : 0)))) {
           throw new Error("Invalid rating summary.");
         }
         const count = (summary?.count ?? 0) + (change.kind === "delete" ? -1 : existing ? 0 : 1);

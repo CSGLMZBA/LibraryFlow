@@ -73,6 +73,21 @@ test('TC-S2-046/047: account-wide logout prevents replay and bootstrap of old cr
   await f.policy.authorize(login, {bootstrap:true});
 });
 
+test('same-second reauthentication fails closed until a new authentication second', async () => {
+  const f = setup();
+  await f.policy.authorize(f.proof, {bootstrap:true});
+  f.advance(500);
+  await f.policy.revoke('reader');
+  const sameSecond = tokenProof('reader', f.proof.authTime, f.proof.issuedAt, 'new-same-second-token');
+  await assert.rejects(f.policy.authorize(sameSecond, {bootstrap:true}), {
+    code:'AUTH_INVALID', message:'Sign in again to start a new session.',
+  });
+  f.advance(500);
+  const nextSecond = tokenProof('reader', f.now()/1000, f.now()/1000, 'next-second-token');
+  await f.policy.authorize(nextSecond, {bootstrap:true});
+  await assert.rejects(f.policy.authorize(f.proof, {bootstrap:true}), {code:'AUTH_INVALID'});
+});
+
 test('TC-S2-048/049: deletion restricts access and atomically queues a 30-day job, audit and email', async () => {
   const f = setup();
   await f.policy.authorize(f.proof, {bootstrap:true});

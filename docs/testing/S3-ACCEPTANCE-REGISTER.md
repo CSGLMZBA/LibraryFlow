@@ -130,8 +130,17 @@ integration checks below for current local baseline results.
   durability. The browser initially showed duplicate Notifications regions
   after switching accounts; distinct React keys were applied on this branch and
   a repeat account switch showed one region and the correct private favorites.
-  An immediate post-registration login was rejected once before a later retry
-  succeeded; that authentication issue remains for investigation.
+  An immediate post-registration login was initially rejected once before a
+  later retry succeeded. The local authentication follow-up in
+  [Orwell's S2-T01 log](../agent-logs/orwell-s2-t01-login-retry.md) verified
+  the revocation-second case and a bounded retry in the emulator; deployed
+  verification remains outstanding.
+- **S3-T02 review follow-up:** Carlos authorized Orwell's handoff and the
+  internal exact-sum summary field on 2026-12-02. Local fake-store and
+  disposable Firestore emulator tests verified that an inconsistent summary
+  fails explicitly and does not change the rating; the full local suite passed
+  314 tests. See [the session log](../agent-logs/orwell-s3-t02-persistence.md).
+  This is partial local evidence, not deployed acceptance or owner sign-off.
 - **Dependency remediation:** on `chore/s3-dependency-remediation`, scoped
   overrides update the vulnerable gRPC, EPUB XML parser, and WebSocket driver
   dependencies. A clean `npm ci` and `npm audit --omit=dev` report 0 critical,
@@ -139,8 +148,15 @@ integration checks below for current local baseline results.
   cannot be treated as remediated until the change is reviewed and released.
   Two overrides exceed their parent packages' declared dependency ranges.
   Compatibility checks cover EPUB XML fallback parsing and Firestore
-  initialization, not an actual Firestore network transaction or a complete
-  EPUB reader session.
+  client initialization. A disposable Firestore emulator transaction and a
+  local EPUB browser reading session are recorded in the Orwell logs; neither
+  establishes deployed provider compatibility. The browser uses its native
+  XML parser, so the EPUB session does not exercise the Node XML fallback.
+- **Local EPUB reader check:** on 2026-12-02 an original disposable two-chapter
+  EPUB was downloaded into IndexedDB, opened, navigated forward and backward,
+  then reopened after reload and navigated with the browser network offline.
+  The fixture and offline copy were removed. See
+  [Orwell's local verification log](../agent-logs/orwell-s3-t01-epub-check.md).
 - **Disposition:** S3-AC-002, S3-AC-004, S3-AC-013, S3-AC-015, and S3-AC-016
   remain pending. A passing local audit or deployment health check is not
   final release sign-off.

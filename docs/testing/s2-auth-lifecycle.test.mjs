@@ -61,6 +61,64 @@ test('S2-T01: login provisions SDK persistence and exposes only a verified safe 
   assert.equal(state.requests[1].headers.Authorization, 'Bearer signed-in-token');
 });
 
+test('login retries a same-second revocation rejection once using a new sign-in', async () => {
+  const {state, create} = fixture();
+  const delegate = globalThis.fetch;
+  let loginAttempts = 0;
+  globalThis.fetch = async (url, init) => {
+    if (url.endsWith('/login') && ++loginAttempts === 1) {
+      return new Response(JSON.stringify({success:false, error:{
+        code:'AUTH_INVALID', message:'Sign in again to start a new session.',
+      }}), {status:401});
+    }
+    return delegate(url, init);
+  };
+  assert.deepEqual(await create().login(session.user.email, 'Test1234!'), session);
+  assert.equal(loginAttempts, 2);
+  assert.equal(state.requests.filter(request => request.url.endsWith('/session')).length, 1);
+});
+
+test('login does not retry unrelated invalid-session errors', async () => {
+  const {state, create} = fixture();
+  state.failure = {code:'AUTH_INVALID', message:'Invalid or expired session.'};
+  await assert.rejects(create().login(session.user.email, 'Test1234!'), {code:'AUTH_INVALID'});
+  assert.equal(state.requests.filter(request => request.url.endsWith('/login')).length, 1);
+});
+
+test('login surfaces a second revocation rejection without retrying again', async () => {
+  const {state, create} = fixture();
+  state.failure = {code:'AUTH_INVALID', message:'Sign in again to start a new session.'};
+  await assert.rejects(create().login(session.user.email, 'Test1234!'), {code:'AUTH_INVALID'});
+  assert.equal(state.requests.filter(request => request.url.endsWith('/login')).length, 2);
+  assert.equal(state.signedOut, 1);
+});
+
+test('logout cancels a pending same-second login retry', async () => {
+  const {state, create} = fixture();
+  const delegate = globalThis.fetch;
+  let firstLogin;
+  const attempted = new Promise(resolve => { firstLogin = resolve; });
+  let loginAttempts = 0;
+  globalThis.fetch = async (url, init) => {
+    if (url.endsWith('/login')) {
+      loginAttempts++;
+      firstLogin();
+      return new Response(JSON.stringify({success:false, error:{
+        code:'AUTH_INVALID', message:'Sign in again to start a new session.',
+      }}), {status:401});
+    }
+    return delegate(url, init);
+  };
+  const service = create();
+  const pending = service.login(session.user.email, 'Test1234!');
+  const rejected = assert.rejects(pending, {code:'AUTH_INVALID'});
+  await attempted;
+  await service.logout();
+  await rejected;
+  assert.equal(loginAttempts, 1);
+  assert.equal(service.getAccessToken(), null);
+});
+
 test('a ban notice returned at login reaches the client without retaining credentials', async () => {
   const {state,create}=fixture();
   state.failure={code:'ACCOUNT_RESTRICTED',message:'Your account is banned: Repeated spam. The ban is permanent.'};

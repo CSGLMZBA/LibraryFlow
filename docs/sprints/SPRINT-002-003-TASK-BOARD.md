@@ -38,6 +38,20 @@ verification has run and its acceptance evidence is recorded.
 | S2-T10 | Cesar | Public behavior acceptance, security regression, traceability, defect evidence | S2-T01 through S2-T09 | S2-AC-001 through S2-AC-010 | `npm test`; focused acceptance suite |
 | S2-T11 | Carlos | Integration branch, contract review, conflict resolution, demo, sign-off | S2-T02, S2-T03, S2-T04, S2-T05, S2-T06, S2-T08, S2-T10 | S2-AC-001 through S2-AC-010 | `npm run typecheck`; `npm run build`; `npm test`; deployed demo |
 
+### S2-T01 login follow-up
+
+- **Owner:** Bryan Alessandro Peralta Gutierrez; Carlos authorized Orwell's
+  bounded handoff on 2026-12-02.
+- **Status:** In progress; deployed verification and human review remain.
+- **Branch:** `chore/s3-dependency-remediation`; follow-up changes uncommitted.
+- **Contract/stories:** SPEC-002-CONTRACTS §§1, 6, 10.1; US-REA-010,
+  US-REA-019 and US-REA-020. **Acceptance:** S2-AC-009, S3-AC-013.
+- **Dependency:** existing Sprint 1 auth. Baseline, focused tests and emulator
+  browser evidence are recorded in the
+  [Orwell session log](../agent-logs/orwell-s2-t01-login-retry.md).
+- **Remaining:** review the bounded retry and verify login and revocation in
+  the approved deployed environment; no acceptance row is marked passed.
+
 ## Sprint 3 tasks (reduced scope)
 
 Tasks are `Not started` unless progress is explicitly recorded below; existing
@@ -97,6 +111,27 @@ live credentials may require Carlos's help.
   Sprint 3 test failures on `develop`; triage the 6 high `npm audit`
   advisories; complete live browser checks and `S3-AC-016` dispositions; then
   rerun final baseline checks and decide `S3-AC-015` sign-off.
+
+### S3-T02 persistence follow-up
+
+- **Owner:** Juan Carlos Zuniga Alfaro; **handoff:** Carlos authorized Orwell
+  to continue the persistence work on his branch on 2026-12-02.
+- **Status:** In progress; deployed verification and owner review remain.
+- **Branch:** `chore/s3-dependency-remediation`; initial work-in-progress
+  commit `95f8328`. The follow-up changes are not yet committed.
+- **Contract/stories:** SPEC-003-CONTRACTS §§1, 3, 4, 8–9; US-REA-008 and
+  US-REA-016. **Acceptance:** S3-AC-002, S3-AC-004.
+- **Verification:** local baseline and follow-up checks, including Firestore
+  emulator transactions, are recorded in the
+  [Orwell session log](../agent-logs/orwell-s3-t02-persistence.md).
+- **Remaining:** review and integrate the candidate; verify live provider
+  configuration, private rules, durability and feature behavior; complete
+  applicable offline checks and acceptance review. Existing in-memory records
+  are not migrated.
+- **Replay handoff:** Carlos approved the favorite mutation-ID contract and
+  delegated the S3-T03 offline UI to Orwell. Server replay is in progress;
+  the client queue remains blocked until S3-T02 is complete. Unsent changes
+  are to remain scoped to the same reader across logout.
 
 ### S3-T04 progress
 

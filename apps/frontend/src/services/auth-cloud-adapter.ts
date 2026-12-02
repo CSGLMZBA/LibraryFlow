@@ -94,8 +94,21 @@ export function createCloudAuthService(
       try {
         if (started !== generation || loggedOut) throw new AuthError('AUTH_INVALID', 'The session was cancelled.');
         // Keep server-side validation, account provisioning and reader-only claims.
-        const provisioned = safeSession(await request<AuthSession>(requestedRole === undefined ? 'login' : 'register', 'POST', null,
-          {email, password, ...(requestedRole === undefined ? {} : {requestedRole})}));
+        const path = requestedRole === undefined ? 'login' : 'register';
+        const body = {email, password, ...(requestedRole === undefined ? {} : {requestedRole})};
+        let response: AuthSession;
+        try {
+          response = await request<AuthSession>(path, 'POST', null, body);
+        } catch (error) {
+          if (path !== 'login' || !(error instanceof AuthError) || error.code !== 'AUTH_INVALID' ||
+              error.message !== 'Sign in again to start a new session.') throw error;
+          // A fresh sign-in in the revocation second cannot be distinguished from an old token.
+          await new Promise(resolve => setTimeout(resolve, 1100));
+          if (started !== generation || loggedOut) throw new AuthError('AUTH_INVALID', 'The session was cancelled.');
+          response = await request<AuthSession>('login', 'POST', null, body);
+        }
+        const provisioned = safeSession(response);
+        if (started !== generation || loggedOut) throw new AuthError('AUTH_INVALID', 'The session was cancelled.');
         await client.signIn(email.trim().toLowerCase(), password);
         if (started !== generation || loggedOut) {
           await client.signOut();

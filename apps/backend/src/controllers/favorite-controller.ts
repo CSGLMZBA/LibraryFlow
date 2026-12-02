@@ -1,10 +1,17 @@
 import type { Request, Response } from "express";
-import { favoriteService } from "../services/favorite-service.js";
+import { favoriteService, FavoriteMutationError } from "../services/favorite-service.js";
 import { sendStoreUnavailable } from "./store-errors.js";
 import { PublicVisibilityUnavailableError } from "../services/public-content-visibility.js";
 
 function sendError(response: Response, error: unknown): void {
   if (sendStoreUnavailable(response, error)) return;
+  if (error instanceof FavoriteMutationError) {
+    response.status(error.code === "DUPLICATE_RESOURCE" ? 409 : 400).json({
+      success: false,
+      error: { code: error.code, message: error.message, ...(error.code === "VALIDATION_ERROR" ? { field: "mutationId" } : {}) },
+    });
+    return;
+  }
   if (error instanceof PublicVisibilityUnavailableError) {
     response.status(503).json({
       success: false,
@@ -30,7 +37,7 @@ export async function addFavorite(
   try {
     const readerUid = response.locals.auth?.uid as string;
     const bookId = request.params.bookId as string;
-    const favorite = await favoriteService.addFavorite(readerUid, bookId);
+    const favorite = await favoriteService.addFavorite(readerUid, bookId, request.body?.mutationId);
     response.status(200).json({ success: true, data: favorite });
   } catch (error) {
     sendError(response, error);
@@ -44,7 +51,7 @@ export async function removeFavorite(
   try {
     const readerUid = response.locals.auth?.uid as string;
     const bookId = request.params.bookId as string;
-    await favoriteService.removeFavorite(readerUid, bookId);
+    await favoriteService.removeFavorite(readerUid, bookId, request.body?.mutationId);
     response.status(200).json({ success: true, data: { removed: true } });
   } catch (error) {
     sendError(response, error);

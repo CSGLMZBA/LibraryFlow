@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
@@ -14,6 +14,8 @@ test("Firestore emulator preserves reader data and serializes concurrent rating 
   const suffix = randomUUID();
   const bookId = `persistence-${suffix}`;
   const readers = ["alice", "bob", "carol"].map(name => `${name}-${suffix}`);
+  const addId = randomUUID();
+  const removeId = randomUUID();
   t.after(async () => {
     const batch = db.batch();
     for (const reader of readers) {
@@ -21,6 +23,10 @@ test("Firestore emulator preserves reader data and serializes concurrent rating 
       batch.delete(db.collection("favorites").doc(`${reader}_${bookId}`));
     }
     batch.delete(db.collection("ratingSummaries").doc(bookId));
+    for (const mutationId of [addId, removeId]) {
+      const key = createHash("sha256").update(JSON.stringify([readers[0], mutationId])).digest("hex");
+      batch.delete(db.collection("favoriteMutations").doc(key));
+    }
     await batch.commit();
   });
   const favorite1 = new FirestoreFavoriteRepository(() => db);
@@ -29,6 +35,15 @@ test("Firestore emulator preserves reader data and serializes concurrent rating 
     id: "", readerUid, bookId, createdAt: new Date().toISOString(),
   })));
   assert.deepEqual(await favorite2.findByReaderId(readers[0]), [favorites[0]]);
+  const [firstAdd, duplicateAdd] = await Promise.all([
+    favorite1.mutate(readers[0], bookId, addId, "add"),
+    favorite2.mutate(readers[0], bookId, addId, "add"),
+  ]);
+  assert.deepEqual(firstAdd, duplicateAdd);
+  assert.equal((await favorite2.mutate(readers[0], bookId, removeId, "remove")).kind, "saved");
+  assert.deepEqual(await favorite1.mutate(readers[0], bookId, addId, "add"), firstAdd);
+  assert.equal(await favorite1.findByReaderAndBook(readers[0], bookId), null);
+  assert.equal((await favorite2.mutate(readers[0], bookId, addId, "remove")).kind, "conflict");
   const ratings1 = new FirestoreRatingRepository(() => db);
   const ratings2 = new FirestoreRatingRepository(() => db);
   const results = await Promise.all([
@@ -48,4 +63,8 @@ test("Firestore emulator preserves reader data and serializes concurrent rating 
   assert.equal((await ratings1.removeRating(readers[0], bookId, saved.rating.revision)).kind, "deleted");
   state = await ratings2.readBook(bookId);
   assert.deepEqual([state.summary.count, state.summary.average, state.ratings.length], [2, 1.5, 2]);
+  await db.collection("ratingSummaries").doc(bookId).update({ average: 1 });
+  await assert.rejects(ratings1.setRating(readers[1], bookId, 5, 1), { name: "ReaderStoreError" });
+  const unchanged = await db.collection("ratings").doc(`${readers[1]}_${bookId}`).get();
+  assert.deepEqual([unchanged.data().stars, unchanged.data().revision], [1, 1]);
 });
